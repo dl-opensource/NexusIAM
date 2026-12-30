@@ -93,9 +93,49 @@ cd ../docs-site && corepack pnpm build
 | 租户隔离 | 新增查询自己带上 `tenant_id` 条件，没有全局拦截器兜底 |
 | 注释语体 | 技术书面语，说明**为什么**这样实现，不复述代码在做什么，也不记录改动过程 |
 
+## 发布镜像
+
+镜像发布由 `.github/workflows/release.yml` 完成，**不需要本地安装 Docker**。
+推送标签即触发：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+同一批镜像推送到两个仓库，组件名保持一致，因此部署侧只需改一个前缀：
+
+| 仓库 | 地址 | 凭据 |
+| --- | --- | --- |
+| GHCR | `ghcr.io/dl-opensource/nexusiam-{server,console,docs}` | 内置 `GITHUB_TOKEN`，无需配置 |
+| Docker Hub | `devloom0/nexusiam-{server,console,docs}` | 需要两条仓库 Secrets |
+
+### 首次发布前的准备
+
+1. 仓库 Settings → Secrets and variables → Actions → 新增
+   `DOCKERHUB_USERNAME`（命名空间，如 `devloom0`）与 `DOCKERHUB_TOKEN`
+   （Docker Hub 账户 Security 页生成的 Access Token，权限 Read & Write）。
+   未配置时流水线只推 GHCR，不会失败。
+2. 若希望用产品名而不是个人用户名作为命名空间，在 Docker Hub 创建一个
+   Organization，然后把工作流的 `DOCKERHUB_REPO` 改成组织名。
+
+### 一个会踩到的坑
+
+**GHCR 首次推送后包默认是私有的**，匿名 `docker pull` 会返回 `denied`。
+需要在 GitHub → Packages → 进入对应包 → Package settings → Change visibility → Public。
+
+工作流末尾的 `verify` 任务用匿名 `docker manifest inspect` 检查可拉取性，
+这一步失败通常就是这个原因，而不是镜像没构建成功。
+
+### 版本标签规则
+
+镜像标签与 git 标签对应（去掉前缀 `v`）。带 `-` 的预发布版本只打版本号标签，
+不打 `latest`，避免按 `latest` 拉到测试构建。
+
 ## 相关文档
 
 | 主题 | 文档 |
 | --- | --- |
 | 流程与规范 | [贡献流程](../guide/contributing.md) |
 | 架构 | [系统架构](../start/architecture.md) |
+| 部署与升级 | [脚本部署](../deploy/install-script.md) |

@@ -7,7 +7,7 @@ name: release
 # 两个目标仓库：
 #   ghcr.io/dl-opensource/nexusiam-{server,console,docs}
 #     用内置 GITHUB_TOKEN 推送，不需要任何额外配置，合并即可用。
-#   docker.io/nexusiam/nexusiam-{server,console,docs}
+#   docker.io/devloom0/nexusiam-{server,console,docs}
 #     需要仓库 Secrets：DOCKERHUB_USERNAME 与 DOCKERHUB_TOKEN。
 #     未配置时本流水线只推 GHCR 而不失败（见 probe 任务）。
 #
@@ -38,7 +38,9 @@ concurrency:
 
 env:
   GHCR_REPO: ghcr.io/dl-opensource
-  DOCKERHUB_REPO: nexusiam
+  # Docker Hub 命名空间。个人账号就是用户名；若之后建了名为 nexusiam 的组织，
+  # 改这一行即可，两处仓库的组件名保持一致。
+  DOCKERHUB_REPO: devloom0
 
 jobs:
   # Secrets 未配置时不要让整条流水线红掉：先探测，缺失就只推 GHCR。

@@ -213,7 +213,7 @@ docker compose -f docker-compose.yml up -d --build
 ```
 
 镜像发布于 `ghcr.io/dl-opensource/nexusiam-{server,console,docs}` 与 Docker Hub 的
-`nexusiam/nexusiam-{server,console,docs}`；前者匿名即可 `docker compose pull`。
+`devloom0/nexusiam-{server,console,docs}`；前者匿名即可 `docker compose pull`。
 网关用原生 nginx 加挂载配置，不单独发布镜像。
 
 网关默认绑定 `127.0.0.1:9080`——在其前置一层终结 TLS 的反向代理，或把 `HTTP_BIND`

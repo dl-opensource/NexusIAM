@@ -24,7 +24,7 @@ DEFAULT_VERSION="${NEXUSIAM_VERSION:-1.0.0}"
 
 VERSION="${DEFAULT_VERSION}"
 # 镜像仓库前缀。默认 GHCR：与 GitHub 组织同源，匿名即可拉取，不需要登录。
-# 同一批镜像也发布到 Docker Hub，前缀换成 nexusiam 即可；自建或云厂商仓库同理。
+# 同一批镜像也发布到 Docker Hub（devloom0），自建或云厂商仓库同理。
 # 组件名固定为 nexusiam-server / nexusiam-console / nexusiam-docs，两处仓库一致，
 # 因此这里只需要给前缀。
 IMAGE_REPO="ghcr.io/dl-opensource"
@@ -49,7 +49,7 @@ usage() {
   --dir <path>        安装目录（默认 /opt/nexusiam）
   --base-url <url>    对外访问地址，例如 https://iam.example.com
   --registry <repo>   镜像仓库前缀（默认 ghcr.io/dl-opensource）。
-                      --registry nexusiam 走 Docker Hub；
+                      --registry devloom0 走 Docker Hub；
                       --registry registry.cn-hangzhou.aliyuncs.com/devloom 走自建仓库
   --build             官方镜像尚不可用时，检出源码在本地构建后启动
   --with-docs         同时部署本地文档站容器

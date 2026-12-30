@@ -230,7 +230,7 @@ docker compose -f docker-compose.yml up -d --build
 ```
 
 Images are published to `ghcr.io/dl-opensource/nexusiam-{server,console,docs}`
-and `nexusiam/nexusiam-{server,console,docs}` on Docker Hub; `docker compose pull`
+and `devloom0/nexusiam-{server,console,docs}` on Docker Hub; `docker compose pull`
 needs no login for the former. The gateway is stock nginx plus a mounted config,
 so no image is published for it.
 
