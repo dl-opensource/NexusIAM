@@ -1,0 +1,14 @@
+<!-- builtin.email.alert · en-US · Email body fragment; the full HTML document, header and footer are applied by the brand shell -->
+<p style="margin:0 0 8px;font-size:12px;letter-spacing:2px;color:#666666;">SECURITY ALERT</p>
+<p style="margin:0 0 12px;font-size:18px;font-weight:600;line-height:1.4;color:#111111;word-break:break-all;">{{alertTitle}}</p>
+<p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#333333;"><span style="display:inline-block;padding:2px 12px;border:1px solid #111111;border-radius:2px;font-size:12px;line-height:1.6;color:#111111;">Severity: {{alertLevel}}</span></p>
+<p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#333333;word-break:break-all;">{{alertDetail}}</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
+  <tr>
+    <td align="center" style="background:#111111;border:1px solid #111111;border-radius:2px;">
+      <a href="{{consoleUrl}}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 36px;font-size:14px;font-weight:600;line-height:1.4;color:#ffffff;text-decoration:none;border-radius:2px;">View in console</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 24px;font-size:12px;line-height:1.7;color:#666666;word-break:break-all;">If the button does not work, copy this link into your browser to open it:<br/><span style="color:#111111;">{{consoleUrl}}</span></p>
+<p style="margin:0;padding:16px 0 0;border-top:1px solid #e5e5e5;font-size:12px;line-height:1.7;color:#999999;">Please verify this alert and respond promptly. If you need assistance, contact your security administrator. This message was sent automatically. Please do not reply.</p>

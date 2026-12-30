@@ -1,0 +1,13 @@
+<!-- builtin.email.mfa-code · en-US · Email body fragment; the full HTML document, header and footer are applied by the brand shell -->
+<p style="margin:0 0 20px;font-size:18px;font-weight:600;line-height:1.4;color:#111111;">Your sign-in code</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.7;color:#333333;">Hello {{username}},</p>
+<p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#333333;">You are signing in to {{platformName}}. Enter the code below to complete verification:</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 8px;">
+  <tr>
+    <td align="center" style="padding:24px 16px;background:#fafafa;border:1px solid #e5e5e5;">
+      <span style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,'Courier New',monospace;font-size:32px;font-weight:700;line-height:1.2;letter-spacing:10px;color:#111111;">{{code}}</span>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 24px;font-size:12px;line-height:1.7;color:#666666;text-align:center;">This code expires in {{ttlMinutes}} minutes and is valid for this sign-in only. Please do not share it with anyone.</p>
+<p style="margin:0;padding:16px 0 0;border-top:1px solid #e5e5e5;font-size:12px;line-height:1.7;color:#999999;">If you were not trying to sign in, someone may be attempting to access your account. You can safely ignore this email, but please change your password as soon as possible.</p>

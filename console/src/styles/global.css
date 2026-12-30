@@ -1,0 +1,1169 @@
+:root {
+  /* --nx-black 是「最强前景色」（标题、链接），不是字面意义的黑色：暗色下它会变成近白 */
+  --nx-black: #111111;
+  --nx-text: #262626;
+  /*
+   * 三级灰阶按对比度定档，不按「看起来更淡」定档：正文 12.6:1、次要 7.0:1、辅助 5.0:1。
+   * 辅助色不能用 #a3a3a3（白底 2.52:1）：全站 184 处 --nx-faint 几乎都是 12px 的
+   * 占位符与说明文字 —— 那是最需要读清的一档。
+   */
+  --nx-muted: #595959;
+  --nx-faint: #6f6f6f;
+  --nx-line: #e5e5e5;
+  --nx-line-strong: #d4d4d4;
+  --nx-fill: #fafafa;
+  --nx-bg: #ffffff;
+  --nx-panel: #ffffff;
+  /*
+   * 反色三件套：恒为深底浅字，不跟随明暗切换。
+   *
+   * 其余 --nx-* 都是「同一语义在明暗下的两个取值」，而登录页分栏版式里的品牌栏要的是
+   * 「无论明暗都保持深底」，这样才与右侧表单区拉得开对比。刻意不在 [data-theme='dark']
+   * 里重定义：一旦重定义就等于跟随主题，浅色模式下品牌栏会变回白底白栏，分栏当场失去意义。
+   */
+  --nx-inverse-bg: #111111;
+  --nx-inverse-text: #ffffff;
+  --nx-inverse-muted: #d4d4d4;
+  /* 原生控件（滚动条、下拉、日期选择）跟着明暗走 */
+  /*
+   * 语义色四件套：前景 + 行底。之前这几个值散落在各页面里写成 antd 浅色版
+   * （#cf1322 / #fff1f0 / #f6ffed），暗色基调下浅底配浅字直接读不出内容。
+   * 取值与 antd 明暗两套算法近似，但不写色值而写变量，改主题只改这里。
+   */
+  --nx-danger: #a8071a;
+  --nx-danger-bg: #fff1f0;
+  /* 警告色压到 #a05a00：#ad6800 压在 antd 的 #fffbe6 标签底上只有 4.25:1 */
+  --nx-warn: #a05a00;
+  --nx-warn-bg: #fffbe6;
+  --nx-success: #237804;
+  --nx-success-bg: #f6ffed;
+  /* 进行中 / 信息：状态标签的 processing 档与 antd 的 blue1 底配对 */
+  --nx-info: #0958d9;
+  --nx-info-bg: #e6f4ff;
+  color-scheme: light;
+}
+
+/*
+ * 暗色基调，由门户的明暗切换（登录页配置 showThemeSwitch）与品牌 colorScheme=DARK 触发。
+ * 取值与 src/theme/tokens.ts 的 NEUTRAL_DARK 一一对应，改一边必须改另一边，
+ * 否则 antd 组件与手写样式会各说各话。控制台没有切换入口，跟随品牌的 colorScheme。
+ */
+[data-theme='dark'] {
+  --nx-black: #f5f5f5;
+  --nx-text: #d4d4d4;
+  --nx-muted: #a3a3a3;
+  --nx-faint: #8c8c8c;
+  --nx-line: #303030;
+  --nx-line-strong: #3d3d3d;
+  --nx-fill: #1a1a1a;
+  --nx-bg: #111111;
+  --nx-panel: #111111;
+  /* 语义色在暗色下换成浅前景 + 深底，保证与 --nx-panel 仍有 4.5:1 以上对比度 */
+  --nx-danger: #ff7875;
+  --nx-danger-bg: #2a1213;
+  --nx-warn: #ffc069;
+  --nx-warn-bg: #2b2011;
+  --nx-success: #95de64;
+  --nx-success-bg: #162312;
+  --nx-info: #69b1ff;
+  --nx-info-bg: #111a2c;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  color: var(--nx-text);
+  background: var(--nx-bg);
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+}
+
+/* 页面外壳的内边距；窄屏下的收敛见文件末尾的 @media */
+.nx-page {
+  padding: 20px 24px 32px;
+}
+
+code,
+pre,
+.nx-mono {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+/*
+ * 链接跟品牌主色，与 antd 的 <Button type="link"> 同一条色。
+ *
+ * 这里原本写死 --nx-black，于是同一个页面上会出现两种链接颜色：antd 组件吃 colorPrimary
+ * 是品牌色，而裸 <a> / <Link>（登录页的「注册账号」、页脚链接、协议链接）是黑的。
+ * --nx-primary 由 App 按当前明暗基调算好后注到 documentElement 上（见 theme/tokens.ts 的 brandPrimary），
+ * 品牌配置未到达时它还不存在，所以兜底必须落回中性色，而不是给一个无色的链接。
+ *
+ * hover 仍然转灰：antd 侧的 colorLinkHover 就是 palette.muted，两边保持同一个行为。
+ */
+a {
+  color: var(--nx-link, var(--nx-primary, var(--nx-black)));
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--nx-muted);
+}
+
+/* 全站不使用渐变与投影，分隔一律用 1px 实线 */
+.nx-section {
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  background: var(--nx-panel);
+}
+
+.nx-section + .nx-section {
+  margin-top: 16px;
+}
+
+.nx-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+  background: var(--nx-fill);
+}
+
+.nx-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nx-black);
+  letter-spacing: 0.02em;
+}
+
+.nx-section-body {
+  padding: 14px;
+}
+
+/*
+ * 长表单页的分节导航（antd Anchor，横排）。
+ *
+ * 吸顶靠这一层而不是 Anchor 自带的 affix：affix 走 position:fixed，偏移量只能给死值，
+ * 而顶栏高度是用户可调的偏好（44-72，双排布局还要再加 40）。sticky 的 top 由组件按
+ * 偏好算好写进 style，这里只负责底色与层级 —— 必须比顶栏(10)与标签栏(9)低，
+ * 否则滚动时导航会盖住顶栏。
+ */
+.nx-section-nav {
+  position: sticky;
+  z-index: 8;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  background: var(--nx-panel);
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+/*
+ * antd 给横排 Anchor 的是 overflow-x:scroll + 隐藏滚动条。窄屏上链接排不下时，
+ * 一条看不见的横向滚动区等于「后面几节不存在」。改成 auto + 可见细滚动条：
+ * 排得下时（宽屏常态）不留那条永远存在的灰槽，排不下时才出现，且取本页配色。
+ */
+.nx-section-nav .ant-anchor {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nx-line-strong) transparent;
+}
+
+.nx-section-nav .ant-anchor::-webkit-scrollbar {
+  display: block;
+  height: 4px;
+}
+
+.nx-section-nav .ant-anchor::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--nx-line-strong);
+}
+
+.nx-section-nav .ant-anchor::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nx-section-nav .ant-anchor-link-title {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/*
+ * 审批节点编辑器顶部的流转预览（antd Steps）。
+ *
+ * 预览是「跳转目录」而不是进度条：整条链都在配置中，没有哪一级已经审过。
+ * 所以逐项显式给 status，图标换成序号，连接线取分割线色而不是主色 —— 主色的尾巴
+ * 在 antd 语义里是「这一段已经走完」。
+ */
+.nx-step-preview {
+  margin-bottom: 12px;
+  padding: 10px 12px 4px;
+  background: var(--nx-fill);
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  border-radius: var(--nx-radius);
+}
+
+.nx-step-preview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+/* antd 6 的连接线是 item-rail 的边框（v5 是 item-tail::after 的背景） */
+.nx-step-preview .ant-steps .ant-steps-item-rail {
+  border-color: var(--nx-line-strong);
+}
+
+/*
+ * 自定义图标（序号 / 感叹号）会被 antd 的 -item-custom 规则抹掉底色与描边，只剩一个裸字。
+ * 这里把圆环补回来：配置齐全的一级是浅底 + 主色描边与序号，定不出审批人的一级整圈走危险色。
+ * antd 6 的层级是 item > item-wrapper > item-icon，自定义图标节点直接挂在 item-icon 下，
+ * 没有 v5 的 item-container / ant-steps-icon 两层包装。序号用等宽数字避免多级链错位。
+ */
+.nx-step-preview .ant-steps .ant-steps-item-custom > .ant-steps-item-wrapper > .ant-steps-item-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nx-active-fill);
+  border: var(--nx-line-width) solid var(--nx-primary);
+  color: var(--nx-primary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.nx-step-preview .ant-steps .ant-steps-item-error > .ant-steps-item-wrapper > .ant-steps-item-icon {
+  background: var(--nx-danger-bg);
+  border-color: var(--nx-danger);
+  color: var(--nx-danger);
+}
+
+.nx-step-preview .ant-steps .ant-steps-item-title {
+  font-size: 13px;
+}
+
+.nx-step-preview .ant-steps .ant-steps-item-content {
+  font-size: 12px;
+}
+
+/* 竖排（超过四级）时 antd 给的内边距是按默认字号算的，小字号下留白过多 */
+.nx-step-preview .ant-steps-vertical > .ant-steps-item {
+  padding-bottom: 8px;
+}
+
+.nx-step-preview .ant-steps-vertical > .ant-steps-item:last-child {
+  padding-bottom: 0;
+}
+
+.nx-muted {
+  color: var(--nx-muted);
+}
+
+.nx-faint {
+  color: var(--nx-faint);
+}
+
+.nx-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.nx-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+/*
+ * 工具栏右侧的动作组，整组一起靠右。
+ *
+ * 不用「一个 flex:1 的空 div 顶开后续按钮」那种写法：工具栏是 flex-wrap: wrap，
+ * 窄屏换行时那个空 div 会留在上一行末尾，把「导入 CSV」单独甩到下一行最右边，
+ * 看上去像个掉队的孤儿。包成一组之后要么整组跟在筛选器后面，要么整组落到下一行右端。
+ */
+.nx-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+/*
+ * 已生效筛选条件的回显行。
+ *
+ * 与工具栏分开一行、字号更小：它是「当前列表为什么是这些行」的说明，不是又一排输入控件。
+ * 挤在工具栏里会被当成筛选器本身，而它是筛选器的结果。
+ */
+.nx-chipbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 12px;
+  font-size: 12px;
+}
+
+.nx-chipbar-label {
+  color: var(--nx-faint);
+  flex-shrink: 0;
+}
+
+.nx-chipbar-key {
+  color: var(--nx-muted);
+  margin-inline-end: 4px;
+}
+
+.nx-chipbar-key::after {
+  content: ':';
+}
+
+.nx-empty {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--nx-faint);
+}
+/*
+ * Listy 给每一条都画底边分隔线，不像旧 List 那样把末条的去掉。
+ * 站内信面板 body 是零内边距，末条那条线会紧贴在卡片自己的边框上，成了双线。
+ */
+.nx-inbox-list .ant-listy-item:last-child {
+  border-bottom: none;
+}
+
+/*
+ * 两栏外壳：主栏吃满剩余宽度，侧栏固定约三分之一。
+ * 写在 CSS 而不是行内样式，是因为行内值压不过下面的 @media —— 概览页这种
+ * 「会话表 + 站内信」在窄屏下必须堆成一行，否则两张表都挤得看不清。
+ */
+.nx-cols-main-side {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+/*
+ * 列表页的「左筛选栏 + 右表格」，结构交给 antd Splitter。
+ *
+ * 这里只补 antd 默认没给的两件事：一条看得见的分界线，和一个够大的拖拽热区
+ * （默认热区 6px，鼠标很难命中）。
+ *
+ * 不要在这条规则里写 display / grid-template-columns：Splitter 根节点靠
+ * display:flex 横排「面板 / 分界条 / 面板」三个孩子，改成两轨 grid 会把第三个
+ * 孩子（右表格）挤到第二行第一列去 —— 分栏当场变成上下堆叠，分界条高度归零。
+ */
+.nx-crud-split.ant-splitter > .ant-splitter-panel {
+  padding: 1px;
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-panel:first-child {
+  padding-right: 9px;
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-panel:last-child {
+  padding-left: 9px;
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger {
+  width: 14px;
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger::before {
+  background: var(--nx-line);
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger::after {
+  /*
+   * 抓手默认是 2×20 的 colorFill 淡块，在浅色预设上几乎看不见 —— 而「这里能拖」
+   * 正是换成 Splitter 的全部理由，看不见就等于没加。加粗到 4×28 并取 --nx-faint
+   * （白底约 5:1，满足非文本对比 3:1），它才真的像一个可以抓的把手。
+   *
+   * 位置默认落在分界线正中。右表二十行时分界线有一千多像素高，正中就掉到首屏之外。
+   * 取 min 让短分栏仍然居中、长分栏最多下移一屏卡的高度。
+   */
+  top: min(50%, 168px);
+  width: 4px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--nx-faint);
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger:hover::before,
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger-active::before {
+  background: var(--nx-primary, var(--nx-black));
+}
+
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger:hover::after,
+.nx-crud-split.ant-splitter > .ant-splitter-bar .ant-splitter-bar-dragger-active::after {
+  background: var(--nx-primary, var(--nx-black));
+}
+
+/* 窄屏折叠头：给它一条边框和底色，否则 ghost 模式下看不出这是个可点的东西 */
+.nx-crud-side-collapse {
+  margin-bottom: 12px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  border-radius: var(--nx-radius, 0px);
+  background: var(--nx-panel);
+}
+
+.nx-crud-side-collapse > .ant-collapse-item > .ant-collapse-header {
+  align-items: center;
+  font-weight: 600;
+}
+
+/* antd 6 把 v5 的 collapse-content / content-box 改名为 collapse-panel / collapse-body */
+.nx-crud-side-collapse.ant-collapse .ant-collapse-panel > .ant-collapse-body {
+  padding: 0 10px 10px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--nx-line-strong);
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* =====================================================================
+ * Logo 与图片：约束盒
+ * =====================================================================
+ *
+ * 不写定高而不限制宽。一个宽度无上限、高度固定的 Logo，上传横长条时会按比例冲到
+ * 容器外面去（门户面板只有 384px），上传方块 Logo 时又只占 30px 显得很小。
+ * 改成 max-height + max-width 的盒子后，浏览器对替换元素会同时满足两条约束并保持
+ * 原比例，任意尺寸的图都能落在预期区间里。
+ */
+/*
+ * 尺寸一律写在 img 自己而不是容器的百分比上：容器高度是由内容撑开的，
+ * max-height: 100% 在这种父元上拿不到参照值，会被当无限制处理。
+ *
+ * 这里刻意不写 display 以外的显隐属性：下面那组亮/暗规则要靠特异度压过本条的
+ * display:block，本条一旦再去碰 visibility/opacity，两边就会变成互相覆盖。
+ */
+.nx-logo-box {
+  display: flex;
+  max-width: 100%;
+}
+
+.nx-logo-box img {
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* 门户表单区：面板净宽 320px，Logo 最高 36px、最宽 240px */
+.nx-logo-box--portal {
+  margin-bottom: 16px;
+}
+
+.nx-logo-box--portal img {
+  max-width: 240px;
+  max-height: 36px;
+}
+
+/* 控制台顶栏（高度可调 44–72px）：标题要留位置，Logo 最高 30px、最宽 160px。上限不跟着行高放大：行高是给小部件留的白，不是让标识变大 */
+.nx-logo-box--console img {
+  max-width: 160px;
+  max-height: 30px;
+}
+
+/* 分栏品牌栏（恒为深底）：可以比表单区大一档，最高 56px、最宽 320px */
+.nx-logo-box--split {
+  margin-bottom: 20px;
+}
+
+.nx-logo-box--split img {
+  max-width: 320px;
+  max-height: 56px;
+}
+
+/*
+ * 亮/暗两份 Logo：默认只显亮色那份，data-theme=dark 时互换。
+ * 这里用 CSS 而不是在 JS 里按 colorScheme 二选一，因为 ThemeProvider 把生效明暗写进了
+ * documentElement.dataset.theme，用户手动切换也走同一个开关 —— CSS 天然跟着它变，
+ * 不需要额外订阅，也不会出现在预览里对、在门户里错的双轨判定。
+ *
+ * <p><b>选择器必须带上 .nx-logo-box 这一层。</b>上面那条 .nx-logo-box img 自带
+ * display:block，特异度 (0,1,1)；裸写 .nx-logo-dark 只有 (0,1,0)，压不过它。于是同时配了
+ * 两张 Logo 的租户，亮色主题下「暗色背景用」那张也照画不误 —— 界面上就是
+ * 「出现两个 logo」。补上容器类名后是 (0,2,0)，与源码顺序无关都能压住；
+ * 三份规则都写在同一组里，是为了让「谁盖谁」在一处就能读全。</p>
+ */
+.nx-logo-box .nx-logo-dark {
+  display: none;
+}
+
+[data-theme='dark'] .nx-logo-box .nx-logo-light {
+  display: none;
+}
+
+[data-theme='dark'] .nx-logo-box .nx-logo-dark {
+  display: block;
+}
+
+/* =====================================================================
+ * 控制台外壳：命令面板、快捷键标注
+ * =====================================================================
+ */
+/*
+ * kbd 只是视觉提示，不参与任何判定；真正的键位匹配在 hooks/useConsoleShortcuts.ts。
+ * 写成类而不是行内样式，是因为它要在顶栏按钮、面板底部、帮助表三处保持同一个样子。
+ */
+.nx-kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line-strong);
+  background: var(--nx-fill);
+  color: var(--nx-muted);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: var(--nx-radius-sm, 0px);
+}
+
+.nx-palette-list {
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px 0;
+  /* 让行内 offsetTop 以本容器为基准，键盘选中行的滚动定位才算得对 */
+  position: relative;
+}
+
+.nx-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  cursor: pointer;
+  border: var(--nx-line-width, 1px) solid transparent;
+  border-radius: var(--nx-radius, 0px);
+}
+
+/*
+ * 选中行同时给底色与描边：只靠底色的话，在亮色基调下 #fafafa 与白底几乎无法区分，
+ * 键盘用户就不知道回车会落在哪一行上——这个面板的唯一交互就是键盘。
+ */
+.nx-palette-item:hover,
+.nx-palette-item--active {
+  background: var(--nx-fill);
+  border-color: var(--nx-line-strong);
+}
+
+.nx-palette-icon {
+  display: inline-flex;
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--nx-muted);
+}
+
+.nx-palette-title {
+  font-size: 13px;
+  color: var(--nx-black);
+}
+
+.nx-palette-group {
+  margin-left: 8px;
+  font-size: 11px;
+  color: var(--nx-faint);
+}
+
+.nx-palette-path {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--nx-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nx-palette-empty {
+  padding: 26px 14px;
+  text-align: center;
+  color: var(--nx-muted);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nx-palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: var(--nx-line-width, 1px) solid var(--nx-line);
+  color: var(--nx-faint);
+  font-size: 11px;
+}
+
+.nx-palette-foot-spacer {
+  flex: 1 1 auto;
+}
+
+.nx-shortcuts-heading {
+  font-size: 12px;
+  color: var(--nx-faint);
+  letter-spacing: 0.02em;
+  padding-bottom: 4px;
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+  margin-bottom: 6px;
+}
+
+.nx-shortcuts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 5px 0;
+  font-size: 13px;
+  color: var(--nx-text);
+}
+
+/* =====================================================================
+ * 控制台外壳：布局可选件（品牌块、双列、顶栏导航、面包屑、标签页）
+ * =====================================================================
+ *
+ * 五种布局共用这一批零件，差别只在把哪一块摆在哪里（见 layouts/ConsoleLayout.tsx）。
+ * 尺寸（侧栏宽、折叠宽、顶栏高）一律由偏好算好后写行内样式，这里只写不随偏好变的部分；
+ * 唯一例外是标签栏高度，它跟着顶栏高度没有意义。
+ */
+
+/* 侧边导航那一档：品牌块从顶栏搬到侧栏顶部，自己占一行 */
+.nx-brand-sider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+  overflow: hidden;
+}
+
+.nx-brand-sider-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nx-black);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * 指标网格的基线画法：容器只画上/左边框，格子各自画右/下边框，外框的右、下两条正好由
+ * 最后一列与最后一行提供，既不会叠成 2px，网格换行时也不会露出缺口。
+ *
+ * 放在样式表而不是组件的行内 style 里：预设质感层要把同一套 DOM 升级成卡片阵列
+ * （各自完整描边 + 圆角 + 投影），行内样式会让那一层不得不堆 !important。
+ */
+.nx-metric-grid {
+  border-top: var(--nx-line-width) solid var(--nx-line);
+  border-left: var(--nx-line-width) solid var(--nx-line);
+}
+
+.nx-metric-cell {
+  padding: 12px 14px;
+  border-right: var(--nx-line-width) solid var(--nx-line);
+  border-bottom: var(--nx-line-width) solid var(--nx-line);
+}
+
+/* Statistic 的标题默认 14px / colorTextDescription，指标格要的是 12px 次要灰 */
+.nx-metric-cell .ant-statistic-title {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--nx-muted);
+}
+
+.nx-metric-cell .ant-statistic-content {
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+/*
+ * 顶栏里的品牌名。max-width 是硬上限：平台名可以由租户自己填，
+ * 一个二十几个字的名字在 823px 窗口里会把顶栏右侧的图标组挤成两行。
+ * 名字超长时截断而不是换行 —— 顶栏高度是固定的，换行只会把字裁掉一半。
+ */
+.nx-brand-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 220px;
+  flex-shrink: 1;
+}
+
+/* 没配 Logo 时用两个字母占位，而不是放一个图标进侧栏：图标会和菜单图标混在一起。
+   前景走 --nx-brand-text 而不是 --nx-primary-text：这两个字母压在**侧栏**底色上，
+   而部分预设的侧栏与内容区异色（深棕侧栏、白色侧栏），按正文那档定会读不清 */
+.nx-brand-fallback {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--nx-brand-text, var(--nx-primary-text, var(--nx-black)));
+}
+
+/* 双列菜单：窄列只放图标，第二列放当前分组的页面 */
+.nx-twocol {
+  display: flex;
+  align-items: flex-start;
+}
+
+.nx-twocol-rail {
+  flex-shrink: 0;
+  border-inline-end: none;
+  padding-top: 8px;
+}
+
+.nx-twocol-panel {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 8px;
+  border-inline-start: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+/* 混合布局顶栏的横向分组菜单：吃掉行内剩余宽度，溢出交给 antd 的「···」 */
+.nx-header-nav {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  /*
+   * 横向菜单靠 ResizeObserver 量出容器宽度后才把放不下的分组收进「…」。首帧还没量到，
+   * 十几个分组会按原宽度整排铺开 —— 不裁掉这一排，整页会先闪出一条横向滚动条。
+   * 子菜单挂在 body 的浮层里，裁根节点不影响它们展开。
+   */
+  overflow: hidden;
+}
+
+/* 混合双列的第二排：只装一行横向菜单，高度由偏好那一侧给 */
+.nx-subheader {
+  display: flex;
+  align-items: center;
+  padding-inline: 20px;
+  background: var(--nx-bg);
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+.nx-crumb-bar {
+  padding: 10px 24px 0;
+}
+
+.nx-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--nx-muted);
+}
+
+/*
+ * 可点的层级吃品牌色：面包屑的语义就是「这一级能回上去」，
+ * 全灰会把可点与不可点混成一片。这里用 --nx-primary-text 而不是 --nx-primary-ink：
+ * 后者只保证 3:1（描边档），12px 的字要 4.5:1。
+ */
+.nx-crumb--link {
+  color: var(--nx-primary-text, var(--nx-primary-ink, var(--nx-muted)));
+  cursor: pointer;
+  /* 可点的那一级是 button：清掉 UA 的边框/底色/内边距/字体，才和不可点的几级长得一样。
+     只写 font-family 不写 font 简写 —— 简写会把 .nx-crumb 的 12px 一起覆盖成继承的 14px */
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+}
+
+.nx-crumb--link:hover {
+  color: var(--nx-muted);
+}
+
+.nx-crumb-icon {
+  display: inline-flex;
+  font-size: 12px;
+}
+
+/* 标签页栏：手写 chips，不复用 antd Tabs（那套药丸已经被品牌色规则占住） */
+.nx-tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 24px 0;
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+.nx-tabbar-scroll {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nx-line-strong) transparent;
+}
+
+.nx-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  padding: 4px 8px 4px 10px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  background: var(--nx-bg);
+  color: var(--nx-text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: var(--nx-radius-sm, 0px);
+}
+
+.nx-tab:hover {
+  border-color: var(--nx-line-strong);
+}
+
+/*
+ * 选中态：描边加粗到左右下三边 + 前景换成品牌色。刻意不用底色，是因为窄屏下
+ * --nx-fill 与白底几乎无法区分；该栏横向滚动，当前页最难识别。
+ * 描边吃 3:1 的 --nx-primary-ink，12px 的标题吃 4.5:1 的 --nx-primary-text。
+ */
+.nx-tab--active {
+  border-color: var(--nx-primary-ink, var(--nx-black));
+  color: var(--nx-primary-text, var(--nx-primary-ink, var(--nx-black)));
+  border-bottom-color: transparent;
+  margin-bottom: -1px;
+}
+
+.nx-tab-icon {
+  display: inline-flex;
+  font-size: 12px;
+}
+
+/*
+ * chip 里真正可聚焦的那半块（图标 + 标题）。button 的 UA 边框/底色/内边距/字体都要清掉，
+ * 否则系统按钮样式会覆盖整条标签栏的黑白描边风格。min-width:0 让标题在 220px 上限处收得住。
+ */
+.nx-tab-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nx-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nx-tab-close {
+  border: none;
+  background: transparent;
+  color: var(--nx-faint);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.nx-tab-close:hover {
+  color: var(--nx-black);
+}
+
+.nx-tabbar-more {
+  align-self: flex-start;
+  margin-bottom: 8px;
+}
+
+/* =====================================================================
+ * 控制台外壳：偏好设置面板
+ * =====================================================================
+ */
+.nx-prefs-section {
+  margin-bottom: 22px;
+}
+
+.nx-prefs-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--nx-black);
+  padding-bottom: 6px;
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line);
+  margin-bottom: 10px;
+}
+
+.nx-prefs-field {
+  margin-bottom: 14px;
+}
+
+.nx-prefs-field-label {
+  font-size: 12px;
+  color: var(--nx-muted);
+  margin-bottom: 6px;
+}
+
+.nx-prefs-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.nx-prefs-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--nx-text);
+  min-width: 0;
+}
+
+.nx-prefs-row-help {
+  font-size: 11px;
+  color: var(--nx-faint);
+  line-height: 1.5;
+}
+
+/* 依赖项关掉时整行收亮：只禁用开关的话，看不出来这一行现在说了不算 */
+.nx-prefs-row--disabled {
+  opacity: 0.45;
+}
+
+.nx-prefs-note {
+  font-size: 11px !important;
+  line-height: 1.6 !important;
+  margin: 8px 0 0 !important;
+}
+
+.nx-prefs-layouts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nx-prefs-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  cursor: pointer;
+  border-radius: var(--nx-radius, 0px);
+}
+
+.nx-prefs-layout:hover {
+  border-color: var(--nx-line-strong);
+}
+
+.nx-prefs-layout--active {
+  border-color: var(--nx-primary-ink, var(--nx-black));
+}
+
+.nx-prefs-layout input {
+  margin-top: 4px;
+  accent-color: var(--nx-primary, var(--nx-black));
+}
+
+.nx-prefs-layout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nx-prefs-layout-name {
+  font-size: 13px;
+  color: var(--nx-black);
+}
+
+.nx-prefs-layout-desc {
+  font-size: 11px;
+  color: var(--nx-muted);
+  line-height: 1.5;
+}
+
+/*
+ * 布局示意图：三个灰块表示顶栏、导航列与内容区的相对位置。
+ * 给图而不是只给名字，是因为「混合双列」这种名字推不出结构，选错了只能再开一次面板。
+ */
+.nx-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 46px;
+  height: 34px;
+  padding: 3px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line-strong);
+  flex-shrink: 0;
+  background: var(--nx-bg);
+  border-radius: var(--nx-radius-sm, 0px);
+}
+
+/*
+ * 双行顶栏的那一档多出一条 4px 灰条和一个 2px 间隙，整体加高 6px 把这部分补回来：
+ * 不补的话内容区比单行档矮一截，两张示意图看起来像是「内容区大小不同」，
+ * 而这组图要表达的只有结构差异。
+ */
+.nx-preview--tall {
+  height: 40px;
+}
+
+.nx-preview-line {
+  height: 4px;
+  background: var(--nx-line-strong);
+}
+
+.nx-preview-line--short {
+  height: 4px;
+  background: var(--nx-line);
+  border-bottom: var(--nx-line-width, 1px) solid var(--nx-line-strong);
+}
+
+.nx-preview-body {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-height: 0;
+}
+
+.nx-preview-brand,
+.nx-preview-rail {
+  width: 6px;
+  background: var(--nx-line-strong);
+}
+
+.nx-preview-nav {
+  width: 12px;
+  background: var(--nx-fill);
+  border-inline-end: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+.nx-preview-main {
+  flex: 1 1 auto;
+  background: var(--nx-bg);
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+}
+
+/* =====================================================================
+ * 窄屏安全网
+ * =====================================================================
+ *
+ * 控制台有 20 多处 Modal/Drawer 写死 900~1180px，在 1366 及以下会溢出到屏幕外。
+ * 在弹窗层加一条全局兜底，不逐处改固定 span 的栅格：
+ * 弹窗永不超出视口宽度，优先保证「保存」按钮位于视口内。
+ */
+.ant-modal {
+  max-width: calc(100vw - 24px);
+}
+
+.ant-drawer-content-wrapper {
+  max-width: 100vw;
+}
+
+@media (max-width: 1100px) {
+  /* 窄屏下页面内边距收一档，把横向空间还给表格本身 */
+  .nx-page {
+    padding: 12px 14px 24px;
+  }
+
+  /* 两栏外壳堆成一列：侧栏本来只是摘要，不值得为它把主栏压扁 */
+  .nx-cols-main-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/*
+ * 应用门户卡片网格。用 auto-fill 而不是固定列数：门户里的应用数量从 1 到几十都有，
+ * 固定三列会在只有两个应用时留下一块空白，固定四列会在窄屏上把卡片压成一条。
+ */
+.nx-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.nx-portal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: var(--nx-line-width, 1px) solid var(--nx-line);
+  background: var(--nx-panel);
+  transition: border-color 0.15s ease;
+  border-radius: var(--nx-radius-lg, 0px);
+}
+
+.nx-portal-card:hover {
+  border-color: var(--nx-line-strong);
+}
+
+.nx-portal-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.nx-portal-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nx-black);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 固定两行高：卡片高度一致，网格里才不会参差不齐 */
+.nx-portal-card-desc {
+  font-size: 12px;
+  line-height: 18px;
+  height: 36px;
+  color: var(--nx-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.nx-portal-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.nx-portal-card-foot .nx-mono {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

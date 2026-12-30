@@ -1,0 +1,23 @@
+<!-- builtin.email.access-review · zh-CN · 邮件正文片段：完整 HTML 文档与头部/页脚由品牌外壳自动生成 -->
+<p style="margin:0 0 20px;font-size:18px;font-weight:600;line-height:1.4;color:#111111;">请完成权限复审</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.7;color:#333333;">您好，{{username}}：</p>
+<p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#333333;">您有一项访问权限复审任务待处理，请在截止时间前完成：</p>
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:0 0 24px;border-collapse:collapse;border-top:1px solid #e5e5e5;">
+  <tr>
+    <td width="120" style="padding:10px 16px 10px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:1.6;color:#666666;vertical-align:top;">复审任务</td>
+    <td style="padding:10px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:1.6;color:#111111;word-break:break-all;">{{reviewName}}</td>
+  </tr>
+  <tr>
+    <td width="120" style="padding:10px 16px 10px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:1.6;color:#666666;vertical-align:top;">截止时间</td>
+    <td style="padding:10px 0;border-bottom:1px solid #e5e5e5;font-size:13px;line-height:1.6;color:#111111;">{{deadline}}</td>
+  </tr>
+</table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
+  <tr>
+    <td align="center" style="background:#111111;border:1px solid #111111;border-radius:2px;">
+      <a href="{{reviewUrl}}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 36px;font-size:14px;font-weight:600;line-height:1.4;color:#ffffff;text-decoration:none;border-radius:2px;">开始复审</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 24px;font-size:12px;line-height:1.7;color:#666666;word-break:break-all;">如果按钮无法点击，请将以下链接复制到浏览器地址栏打开：<br/><span style="color:#111111;">{{reviewUrl}}</span></p>
+<p style="margin:0;padding:16px 0 0;border-top:1px solid #e5e5e5;font-size:12px;line-height:1.7;color:#999999;">逾期未处理可能影响相关成员的访问权限。如果您对本次复审有疑问，请联系系统管理员。</p>

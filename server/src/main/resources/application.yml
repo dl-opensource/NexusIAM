@@ -1,0 +1,630 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  forward-headers-strategy: native
+  servlet:
+    session:
+      timeout: ${SESSION_TIMEOUT:30m}
+      cookie:
+        name: NEXUSIAM_SESSION
+        http-only: true
+        same-site: LAX
+        secure: ${SESSION_COOKIE_SECURE:false}
+    encoding:
+      charset: UTF-8
+      force: true
+  tomcat:
+    threads:
+      max: 120
+      min-spare: 10
+    max-http-form-post-size: 10MB
+    remoteip:
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+      internal-proxies: "10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3}|169\\.254\\.\\d{1,3}\\.\\d{1,3}|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.\\d{1,3}\\.\\d{1,3}|0:0:0:0:0:0:0:1"
+  compression:
+    enabled: true
+    mime-types: application/json,text/html,text/css,application/javascript,image/svg+xml
+  error:
+    include-message: always
+    include-binding-errors: always
+
+spring:
+  application:
+    name: nexusiam-server
+  main:
+    banner-mode: console
+    allow-bean-definition-overriding: true
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+  mvc:
+    # 查询串里的时间参数一律按 ISO-8601 绑定。
+    # 缺了这段，@ModelAttribute 查询 DTO 上没标 @DateTimeFormat 的 LocalDateTime 会退回
+    # 按 Locale 的 SHORT 格式解析，前端传的 2026-09-15T00:00:00 直接 400。
+    format:
+      date: yyyy-MM-dd
+      time: HH:mm:ss
+      date-time: yyyy-MM-dd'T'HH:mm:ss
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 主机默认本机、账号与口令刻意不给默认值：仓库里公开的 root/nexusiam 加上一个公网 IP，
+    # 会让「忘配环境变量」的部署静默连上别人的库并把建表脚本打过去。缺变量时启动直接报
+    # Could not resolve placeholder 'MYSQL_PASSWORD'，比连错库好排查得多。
+    # 集成测试自带 H2 DataSource，这一段整体不生效（testsupport.EmbeddedDatabaseConfiguration）。
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:nexusiam}?useUnicode=true&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&createDatabaseIfNotExist=true
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    hikari:
+      pool-name: NexusIamPool
+      minimum-idle: 2
+      maximum-pool-size: 12
+      connection-timeout: 15000
+      idle-timeout: 600000
+      max-lifetime: 1700000
+      connection-test-query: SELECT 1
+  sql:
+    init:
+      mode: ${SQL_INIT_MODE:always}
+      encoding: UTF-8
+      continue-on-error: false
+      schema-locations:
+        - classpath:db/schema/01_core_identity.sql
+        - classpath:db/schema/02_protocol_app.sql
+        - classpath:db/schema/03_mfa_session.sql
+        - classpath:db/schema/04_authz_policy.sql
+        - classpath:db/schema/05_nhi_agent.sql
+        - classpath:db/schema/06_audit_ueba.sql
+        - classpath:db/schema/07_brand_template.sql
+        - classpath:db/schema/08_platform.sql
+        - classpath:db/schema/09_seed_reference.sql
+        - classpath:db/schema/10_open_api.sql
+  data:
+    redis:
+      # 默认本机，不再指向任何公网地址。口令留空即不发 AUTH，只适用于本机/可信内网的 Redis；
+      # 连远端必须显式给 REDIS_PASSWORD（或松弛绑定的 SPRING_DATA_REDIS_PASSWORD），
+      # 否则装着全部会话的 Redis 就是无认证开放的。集成测试排除了 RedisAutoConfiguration，这一段不生效。
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 5s
+      connect-timeout: 5s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 5s
+  session:
+    timeout: ${SESSION_TIMEOUT:30m}
+    servlet:
+      # 会话过滤器的顺序（Ordered.HIGHEST_PRECEDENCE + 30 = -2147483618）。
+      #
+      # 必须排在 TenantResolveFilter（+10）之后：会话 cookie 的名字里带着租户后缀，
+      # 读会话的那一刻租户必须已经解析出来，否则所有租户都去读平台租户那颗 _T0，
+      # 「按租户拆分会话」就成了一句空话。
+      # 同时必须早于 Spring Security 的 -100：否则 SecurityContext 会被写进 Tomcat 会话，
+      # 而不是 Spring Session，会话台账与登出都对不上。
+      #
+      # Boot 默认顺序为 SessionRepositoryFilter.DEFAULT_ORDER（MIN_VALUE + 50），
+      # 已满足上述约束。此处显式固定取值，使该约束不依赖框架常量的取值变化，
+      # 并由 SessionFilterOrderTest 校验。
+      filter-order: -2147483618
+    redis:
+      namespace: nexusiam:session
+      flush-mode: on_save
+      save-mode: on_set_attribute
+  thymeleaf:
+    # 模板打包于 jar 内，运行时不可修改，关闭缓存会使每次渲染重新读盘解析。
+    # 控制台编辑的数据库模板由 TemplateRenderer 的 StringTemplateResolver 处理，不受此项影响，即时生效。
+    cache: ${THYMELAF_CACHE:true}
+    encoding: UTF-8
+    mode: HTML
+    prefix: classpath:/templates/
+    suffix: .html
+    check-template-location: false
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: ${MAIL_SSL:true}
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 25MB
+  web:
+    resources:
+      add-mappings: true
+      cache:
+        period: 3600
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+      table-underline: true
+      insert-strategy: not_null
+      update-strategy: not_null
+  mapper-locations: classpath*:/mapper/**/*.xml
+  # 别名按简单类名注册，扫描全包会让不同模块的同名 DTO 互相冲突；别名只对 XML mapper 里的实体有意义
+  type-aliases-package: com.nexusiam.**.entity
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:true}
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    display-request-duration: true
+  packages-to-scan: com.nexusiam
+  default-produces-media-type: application/json
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # prometheus 需要 micrometer-registry-prometheus 在依赖里才会真正注册端点。
+        # 抓取面与 /actuator/** 其余端点同一套授权：ApiAccessRules 映射到 system:read，
+        # nginx 再把源地址限在私网，所以这里放开不等于对公网放开。
+        include: health,info,metrics,env,prometheus
+      base-path: /actuator
+  metrics:
+    tags:
+      # 多实例部署时用来区分来源；租户不做标签——那会把时间序列数量乘上租户数
+      application: nexusiam
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  health:
+    redis:
+      enabled: true
+    db:
+      enabled: true
+    # LDAP 服务器按身份源配置、SMTP 按租户/通道配置，运行期才确定，不存在全局端点。
+    # 默认探针只会去连 localhost:389 和 :465，恒为 DOWN 并使聚合健康状态一并转为 DOWN。
+    ldap:
+      enabled: false
+    mail:
+      enabled: false
+  info:
+    env:
+      enabled: true
+
+nexusiam:
+  # 对外暴露的根地址，决定 OIDC issuer、SAML EntityID、回调地址等
+  base-url: ${NEXUSIAM_BASE_URL:http://localhost:8080}
+  issuer: ${NEXUSIAM_ISSUER:}
+  data-dir: ${NEXUSIAM_DATA_DIR:data}
+  instance-id: ${HOSTNAME:nexusiam-1}
+
+  # 主机名识别租户（域名即租户）的边界。子域回落只认 base-url 的 host 与其直接父域：
+  # nxi.example.com 下，hzy.nxi.example.com 与 hzy.example.com 都能得出 hzy；
+  # 而指向本服务的陌域名（hzy.evil.com）一律不认 —— 否则 Host 头就能把任意域名
+  # 变成一个租户的门户（品牌、登录页配置全回显），是一条现成的仿冒登录页活路。
+  # 租户用别的域名时二选一：在控制台里登记该域名（精确匹配，优先命中），或在这里补后缀。
+  tenant:
+    domain-suffixes: ${NEXUSIAM_TENANT_DOMAIN_SUFFIXES:}
+
+  crypto:
+    # 生产环境必须显式配置，否则首次启动会生成随机 KEK（集群内不一致）
+    master-key: ${NEXUSIAM_MASTER_KEY:}
+    default-algorithm: ${NEXUSIAM_CRYPTO_ALG:SM4}
+    key-file: ${NEXUSIAM_DATA_DIR:data}/kek.bin
+
+  audit:
+    hash-algorithm: ${AUDIT_HASH_ALG:SM3}
+    # 不提供 async 开关：审计写入无条件走 @Async(AsyncConfig.EXECUTOR_AUDIT)，写个关不掉的开关只会误导运维。
+    # 不提供 retention-days：nxi_audit_log 是哈希链（seq_no / prev_hash / record_hash），
+    # 应用自己删行会让 verifyChain 从断点开始整体校验失败，等于亲手毁掉防篡改能力。
+    # 留存与归档属于 DBA 侧的事（按时间分区、导出后 DROP PARTITION），不由应用代劳。
+
+  security:
+    # 口令哈希算法：bcrypt / argon2 / sm3-pbkdf2（国密）
+    password-algorithm: ${PASSWORD_ALGORITHM:bcrypt}
+    api-key-header: X-Api-Key
+    jwt-header: Authorization
+    trusted-device-cookie: NEXUSIAM_TRUSTED_DEVICE
+    device-fp-cookie: NEXUSIAM_DEVICE_FP
+    # 会话 Cookie 名称的**前缀**：真实写出的名字是 {前缀}_T{租户id}（Cookie 按租户拆分，
+    # 见 auth/security/TenantScopedSessionIdResolver.java）；启用 HTTPS 后应把 cookie-secure 置为 true
+    cookie-name: ${SESSION_COOKIE_NAME:NEXUSIAM_SESSION}
+    cookie-secure: ${SESSION_COOKIE_SECURE:false}
+    # 会话 Cookie 的 Domain。留空 = host-only（默认，会话只在写它的那个主机上可见）。
+    # 设为父域（如 .example.com）后，同一租户的会话在该父域下所有主机间共享 ——
+    # 这是「主域登录一次，租户子域直接进控制台」的唯一实现方式，因为浏览器不会把
+    # host-only Cookie 发给子域。租户隔离不受影响：隔离靠 cookie 名里的租户 id。
+    # 代价是子域互信（父域下任一子域都收得到这颗 cookie），因此必须与 cookie-secure=true 同时使用。
+    cookie-domain: ${SESSION_COOKIE_DOMAIN:}
+
+  # 自助注册。全部是匿名端点，因此下面这些限流就是唯一的滥用防线，必须让运维看得见、调得动。
+  # 取值与 RegisterService 里的 @Value 默认值一致，写出这一节不改变任何既有行为。
+  register:
+    # 联系方式验证码（邮件/短信里的注册核验码）
+    verify-code-ttl-seconds: ${REGISTER_CODE_TTL:1800}
+    verify-code-digits: 6
+    verify-code-max-attempts: 5
+    code-resend-interval-seconds: 60
+    # 同一目标地址（邮箱/手机号）每小时可索取的验证码条数
+    code-limit-per-target-hour: 5
+    # 同一来源 IP 的索取频次：10 分钟窗口与日窗口双限，挡的是换目标刷短信的脚本
+    code-limit-per-ip-10min: 20
+    code-limit-per-ip-day: 200
+    # 同一来源 IP 的注册提交频次
+    submit-limit-per-ip-hour: 10
+    submit-limit-per-ip-day: 50
+
+  # 验证码首因子登录（POST /api/v1/auth/otp-login）。同样是匿名端点，而且短信是按条计费的：
+  # 下面这些限流 + LOGIN 页的人机校验就是唯一的滥用防线。取值与 LoginOrchestrator 里的
+  # @Value 默认值一致，写出这一节不改变任何既有行为。
+  login:
+    otp:
+      # 验证码有效期。5 分钟是「切到短信 App 抄回来」的真实节奏；再长就等于把一枚
+      # 6 位数字变成一个可反复尝试 5 分钟以上的口令
+      ttl-seconds: ${LOGIN_OTP_TTL:300}
+      digits: 6
+      # 同一来源 IP 的试错次数上限（核销阶段还证明不了是谁，只能按 IP 计数）
+      max-attempts: 5
+      resend-interval-seconds: 60
+      # 同一个登录名（用户名/邮箱/手机号，取其哈希）每小时可索取的验证码条数
+      limit-per-login-id-hour: 5
+      # 同一来源 IP 的索取频次：10 分钟窗口与日窗口双限，挡的是换登录名刷短信的脚本
+      limit-per-ip-10min: 20
+      limit-per-ip-day: 200
+
+  captcha:
+    # 运维总闸。关掉之后不再下发挑战、也不再校验票据，门户会自动收起验证码输入框。
+    # 存在的意义是给一个不依赖数据库的应急出口：出图是同步 AWT 渲染，容量告急时
+    # 改环境变量重启就能把这块 CPU 摘掉，比进控制台逐租户关开关快得多。
+    # 租户级的产品开关另在控制台「登录页配置」里（enableCaptcha / registerCaptcha），两级叠加。
+    enabled: ${CAPTCHA_ENABLED:true}
+    mode: ARITHMETIC
+    # 票据有效期。5 分钟是按「打开登录页、去倒杯水、回来接着填」的真实节奏定的；
+    # 再长就等于把一次性票据变成一段时间内可反复尝试的口令
+    ttl-seconds: 300
+    width: 120
+    height: 40
+    noise-lines-min: 3
+    noise-lines-max: 6
+    # 单 IP 每分钟下发张数。默认 60 而不是个位数：企业出口普遍是 NAT，
+    # 整个办公室共用一个公网 IP，阈值贴着单人节奏定会在早高峰把一整栋楼挡在门外。<=0 表示不限
+    max-issues-per-minute-per-ip: ${CAPTCHA_LIMIT_IP:60}
+    max-issues-per-minute-per-tenant: ${CAPTCHA_LIMIT_TENANT:600}
+
+  session:
+    absolute-timeout-minutes: 480
+    idle-timeout-minutes: 30
+    max-concurrent: 5
+    concurrent-strategy: KICK_OLDEST
+    hijack-detection: true
+    slo-enabled: true
+
+  risk:
+    enabled: true
+    new-device-weight: 25
+    new-ip-weight: 15
+    foreign-country-weight: 35
+    impossible-travel-weight: 60
+    vpn-proxy-weight: 20
+    odd-hour-weight: 15
+    failure-burst-weight: 30
+    dormant-account-weight: 20
+    high-risk-threshold: 70
+    medium-risk-threshold: 40
+    geo:
+      # 离线 IP 地理定位（ip2region）总闸。关闭后公网 IP 地区仅来自信誉库登记的 geo_country
+      offline-enabled: ${GEO_OFFLINE_ENABLED:true}
+      # xdb 数据文件外部路径；为空时尝试 classpath:geo/ip2region.xdb；两者皆无则离线定位自动停用
+      ip2region-xdb-path: ${IP2REGION_XDB_PATH:}
+
+  mfa:
+    # 一段认证通过后等待二段校验的票据有效期（秒）
+    pending-token-ttl-seconds: ${MFA_PENDING_TTL:300}
+    # 受信任设备是否在风险不高时跳过 MFA
+    trusted-device-bypass: ${MFA_TRUSTED_DEVICE_BYPASS:true}
+    totp:
+      issuer: NexusIAM
+      digits: 6
+      period: 30
+      window: 1
+    otp:
+      digits: 6
+      email-ttl-seconds: 300
+      sms-ttl-seconds: 180
+      resend-interval-seconds: 60
+      max-attempts: 5
+    recovery-code:
+      count: 10
+    magic-link:
+      ttl-seconds: 600
+
+  webauthn:
+    rp-name: NexusIAM
+    # 依赖域（RP ID）。留空时取 nexusiam.base-url 的主机名：多租户按 {租户编码}.{基域} 分入口时，
+    # 基址主机正是这些子域的父域，主域注册的 Passkey 在租户子域同样可用。
+    # 三条硬约束：① 必须是访问域名本身或它的父域，否则浏览器直接拒绝创建凭据；
+    # ② 显式配成某个租户子域，会让其它子域的 Passkey 全部不可用；
+    # ③ 改动本值会让已注册的凭据失联（凭据绑定在 RP ID 上）。
+    rp-id: ${WEBAUTHN_RP_ID:}
+    attestation-preference: none
+    user-verification-preference: preferred
+
+  storage:
+    type: ${STORAGE_TYPE:local}
+    local-dir: ${NEXUSIAM_DATA_DIR:data}/storage
+    local-base-url: /api/v1/assets/raw
+    s3:
+      endpoint: ${S3_ENDPOINT:}
+      region: ${S3_REGION:us-east-1}
+      bucket: ${S3_BUCKET:nexusiam}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      # MinIO 需要 true；阿里云 OSS / 腾讯云 COS / AWS S3 需要 false（虚拟主机风格）
+      path-style-access: ${S3_PATH_STYLE_ACCESS:true}
+
+  # LDAP 全局默认值，单个身份源在自己的连接配置里写了 connectTimeoutMs / readTimeoutMs / pageSize 时以身份源为准。
+  # 这三个数字与接线前代码里写死的默认值一致：让配置生效不应该顺带改变既有部署的超时行为。
+  identity-source:
+    ldap:
+      connect-timeout-ms: ${LDAP_CONNECT_TIMEOUT_MS:10000}
+      read-timeout-ms: ${LDAP_READ_TIMEOUT_MS:60000}
+      page-size: ${LDAP_PAGE_SIZE:500}
+    # 同步器出站地址（SCIM baseUrl、CSV fileUrl、厂商自建代理 baseUrl）的 SSRF 防护。
+    # 地址规则与 federation.allow-private-endpoints 共用一份出处（OutboundAddressPolicy），但默认更宽：
+    # 身份同步的对象本来就在企业内网，照搬联邦侧的默认 false 会让现有部署大面积连不上。
+    # 默认 true 也仍然无论如何拒绝：环回、链路本地（含 169.254.169.254）、任意本地、组播、
+    # 运营商级 NAT（含阿里云元数据端点 100.100.100.200）。
+    # 置 false 即收紧到与联邦侧同一强度，代价是内网自建 SCIM / 内网反代连不上。
+    allow-private-endpoints: ${IDENTITY_SOURCE_ALLOW_PRIVATE_ENDPOINTS:true}
+    csv:
+      # CSV 身份源 filePath 的允许范围。缺省跟 data-dir（与 KEK 文件同目录）：
+      # filePath 是管理员写的一个路径，不加约束时 /etc/passwd 就是一次服务端任意文件读。
+      # 确实需要读别的目录时改这一项指过去，而不是想办法把校验关掉。
+      base-dir: ${IDENTITY_SOURCE_CSV_BASE_DIR:${NEXUSIAM_DATA_DIR:data}}
+
+  policy:
+    engine:
+      cache-seconds: 60
+      max-evaluation-steps: 2000
+      # 单条策略求值的墙钟时限（毫秒），0=不限。步数只数操作次数，一次超大集合展开可能只加一步
+      # 却吃掉几百毫秒；PDP 挂在登录链路上，延迟必须有上界。正常求值是亚毫秒级的
+      evaluation-timeout-millis: 1000
+      decision-log-enabled: true
+      default-effect: DENY
+      # 引擎风险兜底：无策略命中也能按风险分降级，DSL 不必把风险阈值重复写一遍
+      risk-step-up-threshold: 70
+      risk-deny-threshold: 90
+      risk-fallback-enabled: true
+      step-up-on-non-compliant-device: false
+      # MFA 是泛化要求，表示「任意比一段更强的因子」，不是某个具体因子编码
+      default-step-up-factors: MFA
+      # 登录链路升级认证。置 false 可把 PDP 完全摘出认证流程，用于紧急排障
+      login-step-up-enabled: true
+      # 策略求值异常/INDETERMINATE 时的取向：true=拒绝本次登录（安全优先，管理员写了升级策略
+      # 就不该在引擎判不出来时静默放行），false=放行（可用性优先）。
+      # 只作用于「确实配了 STEP_UP 策略」的租户：没配策略的在 mayProduceStepUp 就短路了，不受影响
+      login-step-up-fail-closed: true
+      # 跨节点失效信号的轮询间隔（毫秒）。改策略的节点写一个 Redis 版本号键，其余节点轮询它清本地缓存。
+      # 不用 pub/sub：测试的内存缓存没有重定向 convertAndSend，那条路在集成测试里直接报错。
+      # Redis 不可用时退回 cache-seconds 的 TTL，各节点会在这段时间里按不同版本的策略判定
+      revision-poll-ms: 2000
+
+  agent:
+    default-trust-level: STANDARD
+    max-delegation-depth: 2
+    call-log-async: true
+
+  oidc:
+    # 令牌台账与链路流水的总闸。关掉后不再写 nxi_oidc_token_record / nxi_oidc_token_event，
+    # /userinfo 的吊销校验也一并停用——排障时用来隔离「记录本身是否拖慢了协议端点」
+    enabled: true
+    # /userinfo 拒绝已吊销令牌。这是唯一一处会改变既有端点行为的安全控制，
+    # 且查库失败时 fail closed（拒绝），因此留一个运维逃生阀
+    userinfo-revocation-check: true
+    # 控制台按需回显令牌明文的总闸。明文只存在于 oauth2_authorization（台账只有 SHA-256），
+    # 因此上面那个 7 天的清理窗口一过就不可恢复——这个能力天生只覆盖当前仍存活的授权。
+    # 回显需要独立权限点 oidc-token:reveal（默认只有安全管理员与平台管理员），
+    # 每次都要填理由并写一条进审计哈希链的记录。关掉后端点一律拒绝，权限点保留以免角色绑定出现空洞
+    token-reveal-enabled: true
+    # 链路流水保留天数。一跳一行，量与协议调用次数成正比，短一些
+    event-retention-days: 30
+    # 令牌台账保留天数，且只清所有令牌均已过期的行。台账是耐久记录，必须 >= 下面那个 SAS 表的清理窗口
+    record-retention-days: 180
+    # oauth2_authorization 的物理清理阈值：六个 *_expires_at 列至少一个非空、且全部非空的都早于这个天数才删。
+    # 「至少一个非空」刻意排除只有 state 的同意态行——那张表没有 created_at，无法给它定龄，删掉会打断正在进行的授权
+    authorization-retention-days: 7
+    cleanup-interval-millis: 3600000
+    cleanup-batch-size: 500
+
+  nhi:
+    # nxi_api_key_usage 与 nxi_agent_call_log 都是 append-only 流水。
+    # 这两张表的清理方法从写好那天起就是零调用方的死代码，表因此一直在无限增长，
+    # 现在由 NhiRetentionTask 接上。运维数据，保留期比令牌台账短
+    usage-retention-days: 90
+    call-log-retention-days: 90
+    retention-batch-size: 500
+    retention-interval-millis: 86400000
+
+  ueba:
+    enabled: true
+    baseline-window-days: 30
+    min-samples-for-baseline: 10
+    sigma-threshold: 3.0
+    compute-cron: "0 15 2 * * ?"
+    # 事件驱动的实时检测。关掉只留夜间批量扫描，用于排障时隔离影响
+    realtime-detection-enabled: true
+    # 单租户单次基线重建最多回溯的审计条数，防止大租户把夜间任务拖成全天任务
+    max-scan-records-per-tenant: 50000
+    # 单次批量扫描最多产生的告警条数。异常往往成片出现，刷满告警表反而淹没真正重要的那一条
+    max-alerts-per-scan: 200
+    # 以下五项是规则未在 nxi_alert_rule.threshold 里配 JSON 时的兜底值；规则级配置优先，
+    # 租户可以只调「暴力破解」而不动其它检测，因此这里给的是全平台的安全默认
+    brute-force-user-threshold: 5
+    brute-force-ip-threshold: 20
+    dormant-account-days: 90
+    impossible-travel-min-distance-km: 500
+    bulk-export-count-threshold: 5
+    # BLOCK_IP 自动处置把 IP 加入 DENY 名单后的有效小时数。刻意不做永久封禁：
+    # 命中的往往是企业共享 NAT 出口，到期自动失效，要延长就去 IP 信誉里手动改
+    block-ip-hours: 24
+    # 被授予即触发权限提升检测的高危角色
+    sensitive-role-codes:
+      - PLATFORM_ADMIN
+      - TENANT_ADMIN
+      - SECURITY_ADMIN
+      - AUDITOR
+
+  webhook:
+    max-retries: 5
+    timeout-ms: 10000
+    signature-algorithm: SHA256
+    user-agent: NexusIAM-Webhook/1.0
+    # 重试认领租约（秒）。必须显著大于单条最坏耗时（connect + read 超时），
+    # 否则会出现「还在发、租约已过期、另一个节点又发一次」
+    claim-lease-seconds: 180
+
+  # 应用级 SCIM 下游开通（出站推送）。这里刻意没有总开关：
+  # 要不要给某个应用推送账号，是逐应用的 nxi_app.provisioning_enabled。
+  app-provisioning:
+    # 单条投递的最大尝试次数（含首次）。用完置 DEAD，不再自动重试，等控制台里人工重推
+    max-attempts: ${PROVISIONING_MAX_ATTEMPTS:5}
+    # 退避基数（秒）：第 n 次失败后等 backoff * 2^(n-1)，1 小时封顶
+    backoff-seconds: ${PROVISIONING_BACKOFF_SECONDS:30}
+    # 单轮最多领取多少条。乘以单条最坏耗时（connect + read 超时）就是一轮的上界
+    batch-size: ${PROVISIONING_BATCH_SIZE:50}
+    # 认领租约（秒）。必须显著大于单条最坏耗时（timeoutMs 上限 60 秒），
+    # 否则会出现「还在发、租约已过期、另一个节点又发一次」
+    claim-lease-seconds: ${PROVISIONING_CLAIM_LEASE_SECONDS:180}
+    # 单次「全量同步」最多入队多少用户。超过直接报错，不静默截断
+    max-users-per-sync: ${PROVISIONING_MAX_USERS_PER_SYNC:5000}
+    connect-timeout-ms: ${PROVISIONING_CONNECT_TIMEOUT_MS:5000}
+    retry-scan-ms: ${PROVISIONING_RETRY_SCAN_MS:15000}
+    retry-initial-delay-ms: ${PROVISIONING_RETRY_INITIAL_DELAY_MS:30000}
+
+  # 身份同步出站推送的重试台账（nxi_sync_push_delivery）。同样没有总开关：
+  # 要不要往外部系统推，是逐身份源的 reverse_push_enabled 与方向配置。
+  # 退避与租约口径与应用级开通共用 OutboundRetryPolicy，只收单行级失败，致命错误不入队。
+  sync-push-retry:
+    # 单条投递的最大尝试次数（含首次重推）。用完置 DEAD，不再自动重试，等人工处理
+    max-attempts: ${SYNC_PUSH_RETRY_MAX_ATTEMPTS:5}
+    # 退避基数（秒）：第 n 次失败后等 backoff * 2^(n-1)，1 小时封顶
+    backoff-seconds: ${SYNC_PUSH_RETRY_BACKOFF_SECONDS:30}
+    # 单轮最多领取多少条。乘以单条最坏耗时（connect + read 超时）就是一轮的上界
+    batch-size: ${SYNC_PUSH_RETRY_BATCH_SIZE:50}
+    # 认领租约（秒）。必须显著大于单条最坏耗时，
+    # 否则会出现「还在推、租约已过期、另一个节点又推一次」
+    claim-lease-seconds: ${SYNC_PUSH_RETRY_CLAIM_LEASE_SECONDS:180}
+    retry-scan-ms: ${SYNC_PUSH_RETRY_SCAN_MS:15000}
+    retry-initial-delay-ms: ${SYNC_PUSH_RETRY_INITIAL_DELAY_MS:30000}
+
+  mail:
+    default-provider: SMTP
+    send-async: true
+    daily-limit: 0
+
+  bootstrap:
+    enabled: ${BOOTSTRAP_ENABLED:true}
+    tenant-code: ${BOOTSTRAP_TENANT_CODE:default}
+    tenant-name: ${BOOTSTRAP_TENANT_NAME:NexusIAM 默认租户}
+    admin-username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
+    admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:Nexusiam@2026}
+    admin-email: ${BOOTSTRAP_ADMIN_EMAIL:admin@nexusiam.local}
+    # 控制台客户端是公共客户端（client_authentication_method=NONE + 强制 PKCE），没有 secret；
+    # 不要为它加 console-client-secret 配置项，那会误导运维以为能靠口令加固控制台。
+    console-client-id: ${BOOTSTRAP_CONSOLE_CLIENT_ID:nexusiam-console}
+
+  cors:
+    # 列出开发期控制台 dev server 的源。vite 代理启用 changeOrigin，浏览器视角为同源请求，
+    # 但转发到后端后 Host 变为 127.0.0.1:8080，Origin 与请求自身不同源，仍需经过 CORS 判定。
+    # 缺少对应端口时表现为 GET 正常而 POST/PUT/DELETE 返回 403 Invalid CORS request，易被误判为权限问题。
+    # 控制台使用 5173，端口占用时 vite 顺延至 5174，故两者均列出。
+    # 首位有特殊用途：DataBootstrap.consoleRedirectUri 取 split(",")[0] 拼接控制台 OIDC 客户端回调地址，
+    # 新增源只能追加到末尾，不得改变首位。生产环境由 CORS_ALLOWED_ORIGINS 整项覆盖。
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174}
+
+  frontend:
+    # 前后端分离部署：协议流程遇到未认证的浏览器请求时重定向到控制台登录页
+    login-url: ${FRONTEND_LOGIN_URL:http://localhost:5173/login}
+    console-url: ${FRONTEND_CONSOLE_URL:http://localhost:5173}
+
+  # 上游身份联邦（企业 IdP / 社会化登录）。以下都是代码里的默认值，写出来是为了让运维看得见开关。
+  federation:
+    # 出站 SSRF 防护。默认 false：上游端点必须是 HTTPS 且不得解析到私网地址。
+    # 上游 IdP 部署于内网时显式置 true 放开限制。
+    # 即使放开，环回、链路本地（含云厂商元数据端点 169.254.169.254）与运营商级 NAT
+    # （含 100.100.100.200）仍一律拒绝，这三类不受本开关影响。
+    allow-private-endpoints: ${FEDERATION_ALLOW_PRIVATE_ENDPOINTS:false}
+    # 登录成功后允许回跳的站外主机白名单，逗号分隔。
+    # 站内相对路径与本次请求的 Host 天然放行，这里只用于「回跳到另一个已登记域名」的场景。
+    allowed-redirect-hosts: ${FEDERATION_ALLOWED_REDIRECT_HOSTS:}
+    connect-timeout-ms: ${FEDERATION_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${FEDERATION_READ_TIMEOUT_MS:10000}
+    # authorize 签发的一次性 state 有效期；上游授权页停留超过它，回调会被判为 CSRF 而拒绝
+    state-ttl-seconds: ${FEDERATION_STATE_TTL:600}
+    # FIRST_LOGIN_MANUAL 策略下账号认领令牌的有效期，走 HttpOnly Cookie 不进 query
+    link-token-ttl-seconds: ${FEDERATION_LINK_TOKEN_TTL:600}
+    # 以匿名请求可达的上游端点按来源 IP 限流（次/分钟），置 0 关掉对应维度。
+    # 租户配额那套过滤器只对解得出租户的请求计数，而这三个端点本来就没有登录态，只能按 IP 算。
+    # Redis 不可用时直接拒绝请求（fail-close），不做「拿不到计数就放行」。
+    anonymous-acs-limit-per-minute: ${FEDERATION_ANONYMOUS_ACS_LIMIT:60}
+    anonymous-authorize-limit-per-minute: ${FEDERATION_ANONYMOUS_AUTHORIZE_LIMIT:60}
+    anonymous-metadata-limit-per-minute: ${FEDERATION_ANONYMOUS_METADATA_LIMIT:30}
+
+  # SCIM 2.0 供给端点（/scim/v2/**），跑在无状态机器链上，靠 X-Api-Key 或 Bearer 认证
+  scim:
+    # 置 false 后只要求「已通过机器凭证认证」，不再校验 user:* / group:* 权限点，仅供内网 PoC
+    enforce-permissions: ${SCIM_ENFORCE_PERMISSIONS:true}
+    # 单次查询返回条数上限，超出按 400 tooMany 处理
+    max-results: ${SCIM_MAX_RESULTS:200}
+
+logging:
+  level:
+    root: INFO
+    com.nexusiam: ${LOG_LEVEL_APP:INFO}
+    org.springframework.security: ${LOG_LEVEL_SECURITY:WARN}
+    org.springframework.web: WARN
+    com.baomidou.mybatisplus: WARN
+    com.zaxxer.hikari: WARN
+    org.springframework.session: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [traceId=%X{traceId:-} tenant=%X{tenantId:-}] %logger{36} - %msg%n"
+  file:
+    name: ${LOG_FILE:${NEXUSIAM_DATA_DIR:data}/logs/nexusiam.log}
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 14
+      total-size-cap: 2GB

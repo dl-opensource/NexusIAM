@@ -1,0 +1,181 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nexusiam-gateway-config
+  namespace: nexusiam
+  labels:
+    app.kubernetes.io/component: gateway
+data:
+  proxy-common.inc: |
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $nexusiam_client_ip;
+    # 覆盖而不是追加：后端 IpUtils 取 XFF 的最左值且不做任何受信代理判定，
+    # 追加会让客户端自带一个 X-Forwarded-For: 1.2.3.4 就把自己在审计日志、
+    # 登录历史、限流键、账号锁定计数、UEBA 基线、IP 信誉、策略 CIDR 条件里
+    # 全部变成 1.2.3.4。覆盖后 XFF 恒为单元素，就是真实客户端 IP。
+    proxy_set_header X-Forwarded-For   $nexusiam_client_ip;
+    # 有则保留、无则回退 $scheme：本层只 listen 8080，$scheme 恒为 http，覆盖会抹掉 Ingress
+    # 终结的 https ⇒ 后端 request.isSecure() 恒假，NXI_LINK_TOKEN 这类按请求派生 Secure 的
+    # Cookie 会在 HTTPS 部署上丢掉 Secure。map 定义在下面的 default.conf（http 上下文）。
+    proxy_set_header X-Forwarded-Proto $nexusiam_forwarded_proto;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Forwarded-Port  $server_port;
+    proxy_set_header Connection        "";
+    proxy_connect_timeout 5s;
+    proxy_send_timeout    60s;
+    proxy_read_timeout    60s;
+    proxy_buffering       off;
+    proxy_request_buffering off;
+  # 本 ConfigMap 整体挂在 /etc/nginx/conf.d 下，镜像自带的 /etc/nginx/nginx.conf 里有
+  # include /etc/nginx/conf.d/*.conf，所以这里只能出现 http 上下文合法的指令。
+  # 不要再加一个叫 nginx.conf 的键：它同样会被 *.conf 匹配到并塞进 http {} 里，
+  # 而 worker_processes / events / http 都是 main 上下文指令，nginx 会以
+  # 「"worker_processes" directive is not allowed here」拒绝启动。
+  # pid、worker_processes、mime.types 沿用镜像默认值即可；非 root 需要的临时目录写在下面。
+  default.conf: |
+    upstream nexusiam_server  { server nexusiam-server:8080 max_fails=3 fail_timeout=10s; keepalive 32; }
+    # 走 Service 端口（80 → targetPort 8080），不是容器端口
+    upstream nexusiam_console { server nexusiam-console:80  max_fails=3 fail_timeout=10s; }
+
+    server_tokens off;
+
+    # 非 root 运行时镜像自带的 /var/cache/nginx 属 root，进程创建不了子目录，
+    # 临时目录一律改到已挂 emptyDir 的 /tmp
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path       /tmp/proxy;
+    fastcgi_temp_path     /tmp/fastcgi;
+    uwsgi_temp_path       /tmp/uwsgi;
+    scgi_temp_path        /tmp/scgi;
+
+    # ---- 唯一的 issuer 主机（与 deploy/nginx/nexusiam.conf 保持一致）----
+    # 授权服务器只有一套全局 issuer（NEXUSIAM_ISSUER，留空时等于 NEXUSIAM_BASE_URL），
+    # 启动期定死，不随请求域名变化；而 OIDC Discovery §4.3 / RFC 8414 §3.3 要求
+    # metadata 里的 issuer 与「取 metadata 用的 URL」完全一致。本 server 收全部域名、
+    # proxy-common.inc 又原样透传 Host，若不收敛，租户域名上的
+    # /.well-known/openid-configuration 会返回主域的 metadata，严格客户端
+    # （ClientRegistrations.fromIssuerLocation）会拒绝启动。
+    #
+    # 取值是跳转目标，空值表示「这就是权威主机，不跳」。改部署域名时只改两条：
+    # default 的目标域名，以及下面那条同名键（紧挨着，不会改漏）。
+    # iam.example.com（含泛子域）、localhost、127.0.0.1 三条故意保留：本目录的
+    # 50-ingress.yaml 用的就是 iam.example.com 与 *.iam.example.com，本地试用落在
+    # localhost，删掉它们会让模板部署与本地试用的 discovery 被跳到生产域名。
+    map $host $nexusiam_issuer_redirect {
+        default                       "https://iam.example.com";
+        "iam.example.com"             "";
+        "~^[^.]+\.iam\.example\.com$"  "";
+        "localhost"                   "";
+        "127.0.0.1"                   "";
+    }
+
+    # 真实客户端 IP。
+    #
+    # 网关不是边缘节点：公网流量先过 Ingress（50-ingress.yaml），Ingress 用
+    # $remote_addr（即它的 TCP 对端，也就是真实客户端）覆盖 X-Real-IP，客户端伪造不了。
+    # 所以这里取 Ingress 写下来的 X-Real-IP；它缺席（网关被直连、或前面另有 LB 且
+    # Ingress 未开 use-forwarded-headers）时退回本层的 $remote_addr。
+    #
+    # 不用 $proxy_add_x_forwarded_for：那是追加，后端取最左值就等于取客户端自带的值。
+    map $http_x_real_ip $nexusiam_client_ip {
+        default $http_x_real_ip;
+        ""      $remote_addr;
+    }
+
+    # 边缘协议。网关只 listen 8080（明文），TLS 在 Ingress（50-ingress.yaml）终结，
+    # 所以 $scheme 恒为 http；用它覆盖 XFP 会把 Ingress 写下的 https 抹掉，后端
+    # request.isSecure() 恒假 ⇒ FederationLoginService.writeLinkTokenCookie 的
+    # .secure(request.isSecure()) 让 NXI_LINK_TOKEN 丢掉 Secure。有则保留、无则回退。
+    # 前提是 Ingress 覆盖式写 XFP（未开 use-forwarded-headers 时 ingress-nginx 用 $scheme 覆盖），
+    # 客户端伪造的值才进不来。
+    map $http_x_forwarded_proto $nexusiam_forwarded_proto {
+        default $http_x_forwarded_proto;
+        ""      $scheme;
+    }
+
+    # 非 root 运行：容器内监听 8080，对外 80/443 由 Service 与 Ingress 暴露
+    server {
+        listen 8080;
+        server_name _;
+
+        client_max_body_size 25m;
+        access_log /dev/stdout;
+        error_log  /dev/stderr warn;
+
+        gzip on;
+        gzip_vary on;
+        gzip_min_length 1024;
+        gzip_types text/plain text/css application/json application/javascript application/xml
+                   image/svg+xml font/woff2;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+        # 只收敛 discovery 两条：/oauth2/jwks 是纯公钥、与主机无关，加 302 只会打断
+        # 不跟随重定向的 SDK；/oauth2/authorize、/oauth2/token 靠 client_id 反查租户，
+        # 跨域跳转会打断 state。规则见上方 map $nexusiam_issuer_redirect。
+        location = /.well-known/openid-configuration {
+            if ($nexusiam_issuer_redirect != "") {
+                return 302 $nexusiam_issuer_redirect$request_uri;
+            }
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location = /.well-known/oauth-authorization-server {
+            if ($nexusiam_issuer_redirect != "") {
+                return 302 $nexusiam_issuer_redirect$request_uri;
+            }
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+
+        # 末尾的 (/|$) 不能省：userinfo 端点的真实路径是 /userinfo（没有尾斜杠，
+        # 见 SecurityConfig 的 oidcUserInfoEndpoint("/userinfo")）。写成
+        # ^/(oauth2|connect|userinfo|\.well-known)/ 时 /userinfo 匹配不上，
+        # 会落到下面的 location / 被控制台 SPA 接住，OIDC 客户端拿到一段 index.html
+        # 而不是 userinfo JSON —— 表现是「登录能过，调用 userinfo 拿到 HTML」。
+        location ~ ^/(oauth2|connect|userinfo|\.well-known)(/|$) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location ~ ^/(saml2|cas|forward-auth|scim)/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # 联邦登录只占 /sso/upstream/*，不能写成整个 /sso/：控制台 SPA 自己用了
+        # /sso/apps、/sso/tokens、/sso/upstream-idps 等九条前端路由，整个 /sso/ 都转给后端
+        # 会让这些路由的深链接/刷新被后端全局 404 接住，整页渲染出 {"code":1002,...} 的 JSON。
+        location ~ ^/sso/upstream(/|$) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location /api/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # 开放 API 由应用拿访问令牌调用，不走控制台会话；漏了这一条
+        # 请求会落到 location / 被 SPA 接住，调用方拿到的是一段 index.html。
+        location /open/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location ~ ^/(v3/api-docs|swagger-ui) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # 不经网关暴露：kubelet 探针直连 Pod:8080，Prometheus 按 30-server.yaml 的 annotation
+        # 直连 Pod 抓取。网关前置 Ingress 时 $remote_addr 为 Ingress 的 Pod IP，
+        # 基于源地址的内网白名单在此层不成立，故不转发。
+        location /actuator/ {
+            return 404;
+        }
+        location / {
+            proxy_pass http://nexusiam_console;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $nexusiam_client_ip;
+            proxy_set_header X-Forwarded-For $nexusiam_client_ip;
+            proxy_set_header X-Forwarded-Proto $nexusiam_forwarded_proto;
+        }
+    }

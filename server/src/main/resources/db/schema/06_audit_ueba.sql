@@ -1,0 +1,188 @@
+-- =====================================================================
+-- NexusIAM v1.0 - Schema 06: 审计、UEBA 与安全态势
+-- =====================================================================
+
+-- 审计日志（append-only + 哈希链，不可篡改）
+CREATE TABLE IF NOT EXISTS nxi_audit_log (
+    id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    seq_no              BIGINT UNSIGNED NOT NULL COMMENT '租户内单调递增序号，用于哈希链',
+    tenant_id           BIGINT UNSIGNED NOT NULL,
+    trace_id            VARCHAR(64)     DEFAULT NULL,
+    event_id            VARCHAR(64)     NOT NULL COMMENT '事件唯一ID（幂等）',
+    category            VARCHAR(32)     NOT NULL
+        COMMENT 'AUTHENTICATION/AUTHORIZATION/USER_ADMIN/POLICY/SYNC/SESSION/CONFIG/NHI/AGENT/CRYPTO/SYSTEM',
+    event_type          VARCHAR(64)     NOT NULL COMMENT '如 LOGIN_SUCCESS / USER_CREATED / POLICY_UPDATED',
+    action              VARCHAR(64)     NOT NULL,
+    result              VARCHAR(16)     NOT NULL DEFAULT 'SUCCESS' COMMENT 'SUCCESS/FAILURE/DENIED',
+    severity            VARCHAR(16)     NOT NULL DEFAULT 'INFO' COMMENT 'DEBUG/INFO/WARN/ERROR/CRITICAL',
+    actor_type          VARCHAR(16)     NOT NULL DEFAULT 'USER' COMMENT 'USER/SERVICE_ACCOUNT/AGENT/SYSTEM/ANONYMOUS',
+    actor_id            VARCHAR(64)     DEFAULT NULL,
+    actor_name          VARCHAR(128)    DEFAULT NULL,
+    actor_ip            VARCHAR(64)     DEFAULT NULL,
+    actor_geo           VARCHAR(128)    DEFAULT NULL,
+    actor_device        VARCHAR(128)    DEFAULT NULL,
+    actor_user_agent    VARCHAR(512)    DEFAULT NULL,
+    target_type         VARCHAR(32)     DEFAULT NULL,
+    target_id           VARCHAR(64)     DEFAULT NULL,
+    target_name         VARCHAR(255)    DEFAULT NULL,
+    app_id              BIGINT UNSIGNED DEFAULT NULL,
+    resource            VARCHAR(512)    DEFAULT NULL,
+    detail              JSON            DEFAULT NULL COMMENT '结构化事件明细',
+    before_value        JSON            DEFAULT NULL,
+    after_value         JSON            DEFAULT NULL,
+    error_code          VARCHAR(64)     DEFAULT NULL,
+    error_message       VARCHAR(1024)   DEFAULT NULL,
+    prev_hash           CHAR(64)        NOT NULL COMMENT '上一条记录的链哈希',
+    record_hash         CHAR(64)        NOT NULL COMMENT '本条记录的链哈希 = H(seq|prev|payload)',
+    chain_verified      TINYINT         NOT NULL DEFAULT 1,
+    chain_version       TINYINT         NOT NULL DEFAULT 1
+        COMMENT '哈希链载荷版本：1=20字段旧格式，2=含 trace/geo/device/user_agent/before/after',
+    created_at          DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_audit_event (event_id),
+    UNIQUE KEY uk_audit_chain (tenant_id, seq_no),
+    KEY idx_audit_time (tenant_id, created_at),
+    KEY idx_audit_type (tenant_id, category, event_type),
+    KEY idx_audit_actor (actor_type, actor_id, created_at),
+    KEY idx_audit_target (target_type, target_id),
+    KEY idx_audit_severity (severity, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='审计日志（哈希链）';
+
+-- UEBA 用户行为基线
+CREATE TABLE IF NOT EXISTS nxi_ueba_baseline (
+    id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id           BIGINT UNSIGNED NOT NULL,
+    subject_type        VARCHAR(16)     NOT NULL DEFAULT 'USER',
+    subject_id          BIGINT UNSIGNED NOT NULL,
+    dimension           VARCHAR(32)     NOT NULL COMMENT 'LOGIN_HOUR/LOGIN_GEO/LOGIN_DEVICE/LOGIN_FREQ/RESOURCE_ACCESS/TOOL_USAGE',
+    bucket_key          VARCHAR(128)    NOT NULL COMMENT '维度取值，如小时段/国家/设备指纹',
+    sample_count        INT             NOT NULL DEFAULT 0,
+    mean                DOUBLE          NOT NULL DEFAULT 0,
+    stddev              DOUBLE          NOT NULL DEFAULT 0,
+    min_value           DOUBLE          DEFAULT NULL,
+    max_value           DOUBLE          DEFAULT NULL,
+    p50                 DOUBLE          DEFAULT NULL,
+    p95                 DOUBLE          DEFAULT NULL,
+    frequency_per_day   DOUBLE          NOT NULL DEFAULT 0,
+    first_seen_at       DATETIME        DEFAULT NULL,
+    last_seen_at        DATETIME        DEFAULT NULL,
+    confidence          DOUBLE          NOT NULL DEFAULT 0 COMMENT '基线置信度 0-1',
+    computed_at         DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_baseline (tenant_id, subject_type, subject_id, dimension, bucket_key),
+    KEY idx_baseline_subject (subject_type, subject_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='UEBA 行为基线';
+
+-- 风险评分快照
+CREATE TABLE IF NOT EXISTS nxi_risk_score (
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id       BIGINT UNSIGNED NOT NULL,
+    subject_type    VARCHAR(16)     NOT NULL DEFAULT 'USER',
+    subject_id      BIGINT UNSIGNED DEFAULT NULL,
+    session_id      VARCHAR(64)     DEFAULT NULL,
+    event_id        VARCHAR(64)     DEFAULT NULL,
+    score           INT             NOT NULL COMMENT '0-100',
+    level           VARCHAR(16)     NOT NULL COMMENT 'LOW/MEDIUM/HIGH/CRITICAL',
+    factors         JSON            NOT NULL COMMENT '各因子得分与依据',
+    explain_text    VARCHAR(1024)   DEFAULT NULL COMMENT '人类可读解释',
+    ai_explanation  TEXT            DEFAULT NULL COMMENT 'AI 生成的可解释说明',
+    ip              VARCHAR(64)     DEFAULT NULL,
+    geo             VARCHAR(128)    DEFAULT NULL,
+    device_fp       VARCHAR(128)    DEFAULT NULL,
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_risk_subject (subject_type, subject_id, created_at),
+    KEY idx_risk_level (level, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='风险评分快照';
+
+-- 告警规则
+CREATE TABLE IF NOT EXISTS nxi_alert_rule (
+    id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id           BIGINT UNSIGNED NOT NULL,
+    code                VARCHAR(64)     NOT NULL,
+    name                VARCHAR(128)    NOT NULL,
+    description         VARCHAR(512)    DEFAULT NULL,
+    category            VARCHAR(32)     NOT NULL COMMENT 'UEBA/THRESHOLD/PATTERN/COMPLIANCE',
+    detection_type      VARCHAR(32)     NOT NULL
+        COMMENT 'IMPOSSIBLE_TRAVEL/NEW_GEO/NEW_DEVICE/BRUTE_FORCE/ANOMALY_HOUR/FREQ_DEVIATION/PRIVILEGE_ESCALATION/DORMANT_ACCOUNT/AGENT_ANOMALY/BULK_EXPORT/SESSION_HIJACK',
+    condition_expr      TEXT            DEFAULT NULL COMMENT '触发条件表达式',
+    threshold           JSON            DEFAULT NULL COMMENT '阈值参数',
+    window_minutes      INT             NOT NULL DEFAULT 60,
+    severity            VARCHAR(16)     NOT NULL DEFAULT 'MEDIUM',
+    channels            VARCHAR(255)    NOT NULL DEFAULT 'INBOX' COMMENT 'EMAIL/WEBHOOK/SMS/DINGTALK/FEISHU/WECOM/INBOX',
+    notify_user_ids     VARCHAR(512)    DEFAULT NULL,
+    notify_role_codes   VARCHAR(512)    DEFAULT NULL,
+    webhook_id          BIGINT UNSIGNED DEFAULT NULL,
+    auto_action         VARCHAR(32)     DEFAULT NULL COMMENT 'NONE/TERMINATE_SESSION/REQUIRE_MFA/DISABLE_USER/BLOCK_IP',
+    cooldown_minutes    INT             NOT NULL DEFAULT 60 COMMENT '同源告警抑制窗口',
+    ai_explain_enabled  TINYINT         NOT NULL DEFAULT 1,
+    enabled             TINYINT         NOT NULL DEFAULT 1,
+    status              VARCHAR(16)     NOT NULL DEFAULT 'ACTIVE',
+    created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_by          VARCHAR(64)     DEFAULT NULL,
+    deleted             TINYINT         NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_alert_rule (tenant_id, code, (IF(deleted = 0, 0, NULL)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='告警规则';
+
+-- 告警实例
+CREATE TABLE IF NOT EXISTS nxi_alert (
+    id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id           BIGINT UNSIGNED NOT NULL,
+    alert_no            VARCHAR(64)     NOT NULL,
+    rule_id             BIGINT UNSIGNED DEFAULT NULL,
+    rule_code           VARCHAR(64)     DEFAULT NULL,
+    title               VARCHAR(255)    NOT NULL,
+    detection_type      VARCHAR(32)     NOT NULL,
+    severity            VARCHAR(16)     NOT NULL,
+    subject_type        VARCHAR(16)     NOT NULL DEFAULT 'USER',
+    subject_id          BIGINT UNSIGNED DEFAULT NULL,
+    subject_name        VARCHAR(128)    DEFAULT NULL,
+    related_audit_ids   VARCHAR(512)    DEFAULT NULL,
+    risk_score          INT             NOT NULL DEFAULT 0,
+    evidence            JSON            DEFAULT NULL COMMENT '判定依据明细',
+    explain_text        VARCHAR(1024)   DEFAULT NULL,
+    ai_explanation      TEXT            DEFAULT NULL COMMENT 'AI 给出的为什么异常',
+    auto_action_taken   VARCHAR(32)     DEFAULT NULL,
+    status              VARCHAR(16)     NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/ACKNOWLEDGED/INVESTIGATING/RESOLVED/FALSE_POSITIVE/CLOSED',
+    assignee_id         BIGINT UNSIGNED DEFAULT NULL,
+    acknowledged_at     DATETIME        DEFAULT NULL,
+    resolved_at         DATETIME        DEFAULT NULL,
+    resolution_note     VARCHAR(512)    DEFAULT NULL,
+    notified_channels   VARCHAR(255)    DEFAULT NULL,
+    notify_status       VARCHAR(16)     NOT NULL DEFAULT 'PENDING',
+    created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_alert_no (alert_no),
+    KEY idx_alert_status (tenant_id, status, severity),
+    KEY idx_alert_subject (subject_type, subject_id),
+    KEY idx_alert_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='安全告警';
+
+-- IP 信誉与封禁
+CREATE TABLE IF NOT EXISTS nxi_ip_reputation (
+    id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    tenant_id       BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '0 表示平台级',
+    ip_or_cidr      VARCHAR(64)     NOT NULL,
+    list_type       VARCHAR(16)     NOT NULL COMMENT 'ALLOW/DENY/WATCH',
+    reason          VARCHAR(255)    DEFAULT NULL,
+    source          VARCHAR(32)     NOT NULL DEFAULT 'MANUAL' COMMENT 'MANUAL/THREAT_FEED/AUTO',
+    risk_delta      INT             NOT NULL DEFAULT 0 COMMENT '对风险评分的加减分',
+    geo_country     VARCHAR(64)     DEFAULT NULL,
+    is_proxy        TINYINT         NOT NULL DEFAULT 0,
+    is_vpn          TINYINT         NOT NULL DEFAULT 0,
+    is_tor          TINYINT         NOT NULL DEFAULT 0,
+    effective_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expire_at       DATETIME        DEFAULT NULL,
+    hit_count       BIGINT          NOT NULL DEFAULT 0,
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    created_by      VARCHAR(64)     DEFAULT NULL,
+    deleted         TINYINT         NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ip_rep (tenant_id, ip_or_cidr, list_type, (IF(deleted = 0, 0, NULL))),
+    KEY idx_ip_expire (expire_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='IP 信誉与黑白名单';

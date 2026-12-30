@@ -1,0 +1,136 @@
+NexusIAM
+Copyright 2026 The NexusIAM Authors
+Contact: opensource@devloom.cn
+
+This product includes software developed by third parties. The notices below
+are reproduced as required by the respective licences. NexusIAM itself is
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Apache License 2.0 components
+================================================================================
+
+The following components are licensed under the Apache License, Version 2.0.
+A copy of the licence is included in LICENSE.
+
+  - Spring Boot, Spring Framework, Spring Security, Spring Session,
+    Spring Authorization Server, Spring Data Redis, Spring Boot Starter Mail
+    (Copyright the respective Spring authors, VMware Inc. and contributors)
+  - MyBatis-Plus and mybatis-plus-jsqlparser (Copyright the MyBatis-Plus authors)
+  - Apache Commons CSV (Copyright the Apache Software Foundation)
+  - Thymeleaf (Copyright the Thymeleaf authors)
+  - webauthn4j (Copyright the webauthn4j authors)
+  - ZXing core / javase (Copyright the ZXing authors)
+  - AWS SDK for Java v2 - S3 (Copyright Amazon.com, Inc. or its affiliates)
+  - springdoc-openapi (Copyright the springdoc authors)
+  - Micrometer and Prometheus client_java (Copyright the respective authors)
+  - Jackson (Copyright the Jackson authors)
+  - ip2region Java binding, org.lionsoul:ip2region
+    (Copyright the ip2region authors)
+  - TypeScript (Copyright Microsoft Corporation) - build-time only
+
+================================================================================
+JSqlParser - licence election
+================================================================================
+
+com.github.jsqlparser:jsqlparser is offered under a dual licence:
+LGPL 2.1 or Apache License 2.0. NexusIAM elects the Apache License, Version 2.0.
+It is pulled in transitively by mybatis-plus-jsqlparser.
+
+================================================================================
+Bouncy Castle - SM2 / SM3 / SM4 and TLS primitives
+================================================================================
+
+bcprov-jdk18on and bcpkix-jdk18on are distributed under the Bouncy Castle
+License, an MIT-style licence. Its copyright and permission notice is
+reproduced here in full, as that licence requires:
+
+The Bouncy Castle License
+
+Copyright (c) 2000-2023 The Legion Of The Bouncy Castle Inc. (https://www.bouncycastle.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software 
+and associated documentation files (the "Software"), to deal in the Software without restriction, 
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, 
+and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+================================================================================
+MySQL Connector/J - GPLv2 with the Universal FOSS Exception
+================================================================================
+
+This product's distributable artefacts (the executable jar and the container
+image) include com.mysql:mysql-connector-j, which Oracle licenses under the
+GNU General Public License, version 2, WITH the Universal FOSS Exception,
+version 1.0. The driver is NOT licensed under the Apache License 2.0 and is
+NOT re-licensed by this project.
+
+The Universal FOSS Exception grants additional permission to use and
+distribute the driver together with "Other FOSS" - software distributed with
+complete corresponding source under a licence that is OSI-approved and/or
+categorised by the FSF as free. Clause (iii) of that exception expressly
+covers statically or dynamically linking the driver with Other FOSS and
+distributing the resulting combination under different licences for the
+respective portions.
+
+NexusIAM is distributed under the Apache License 2.0, an OSI-approved
+licence, with complete corresponding source available from the project
+repository. On that basis the combination is distributed under the exception:
+the NexusIAM portions remain under Apache-2.0 and the driver portion remains
+under GPLv2 with the Universal FOSS Exception.
+
+The full text of the GPLv2 and of the Universal FOSS Exception is shipped
+inside the driver jar at the path LICENSE, and is also available at
+http://oss.oracle.com/licenses/universal-foss-exception.
+
+If you redistribute this product you must preserve this notice and make the
+complete corresponding source of the Apache-2.0 portions available. If you
+require an artefact that contains no GPLv2 component, exclude the driver at
+build time and supply your own JDBC driver at runtime.
+
+================================================================================
+MIT-licensed components
+================================================================================
+
+  - Lombok (Copyright the Project Lombok authors) - build-time only,
+    explicitly excluded from the distributable jar
+  - React, React DOM, React Router (Copyright Meta Platforms, Inc. and affiliates)
+  - antd and @ant-design/icons (Copyright the Ant Design authors)
+  - axios (Copyright the axios authors)
+  - dayjs (Copyright the dayjs authors)
+  - Vite and @vitejs/plugin-react (Copyright the Vite authors)
+
+================================================================================
+Bundled data
+================================================================================
+
+server/src/main/resources/geo/ip2region_v4.xdb is an offline IP geolocation
+data file from the ip2region project. The ip2region code and its community
+data set are published under the Apache License 2.0. The upstream project
+also sells a separate commercial data set; the file bundled here is the
+community data set. Downstream redistributors should verify the provenance
+and version of this file against the upstream repository before relying on
+it for compliance purposes.
+
+================================================================================
+Not distributed
+================================================================================
+
+H2 Database Engine (dual MPL-2.0 / EPL-1.0) is declared in test scope only and
+is not present in the distributable jar or container image. It is used solely
+by the offline test harness.
+
+The runtime container image is based on eclipse-temurin:21-jre, which contains
+a JRE licensed under GPLv2 with the Classpath Exception, and installs the
+DejaVu font package from the distribution's own repositories. Those are
+provided by their respective upstreams under their own terms.

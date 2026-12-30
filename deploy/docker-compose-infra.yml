@@ -1,0 +1,54 @@
+name: nexusiam-infra
+
+# 仅起基础设施用于本地开发：docker compose -f docker-compose-infra.yml up -d
+#
+# 端口一律绑回环，不发布到 0.0.0.0。
+# 这两个端口承载的是会话存储（Redis）与账号库（MySQL），而 Redis 这一侧默认没有口令：
+# 绑到 0.0.0.0 等于把「谁的会话」直接交给公网，任何人连上就能读走或改掉登录态。
+# 绑回环后宿主机上的 IDE / psql / redis-cli 照常连（走 localhost），外部则一律连不上。
+# 生产栈不发布这两个端口（见 docker-compose.yml），只在 compose 网络内可达。
+
+services:
+  mysql:
+    image: mysql:8.4.2
+    container_name: nexusiam-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=300
+      - --lower-case-table-names=0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-nexusiam}
+      MYSQL_DATABASE: nexusiam
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - nexusiam-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-nexusiam}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7.4}
+    container_name: nexusiam-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "${REDIS_MAXMEMORY:-256mb}",
+              "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - nexusiam-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  nexusiam-mysql-data:
+  nexusiam-redis-data:

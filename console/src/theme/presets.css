@@ -1,0 +1,613 @@
+/*
+ * 预设质感层。
+ *
+ * 预设观感由三层叠出来，本文件是第三层：
+ *   ① Design Token 契约（theme/presets.ts）—— antd 认识的取值，1332 键。
+ *   ② 组件语义层（theme/presetProps.ts）—— ConfigProvider 的 classNames / styles / arrow / wave，
+ *      落成行内样式，表达 token 表达不出的 backdrop-filter、color-mix 半透明底、硬阴影偏移、涟漪。
+ *   ③ 本文件 —— 两类：
+ *      a. 手写外壳（.nx-section / .nx-metric-cell / .nx-section-head …）的质感。它们不是 antd
+ *         组件，拿不到 token 也拿不到语义槽。
+ *      b. 随状态变的属性。行内样式会盖掉同一属性上的 :hover，基态与悬停态必须写在同一条
+ *         CSS 规则里 —— 按钮渐变、插画按钮的位移与硬阴影、玻璃的 Segmented 滑块属于这一类。
+ *
+ * 共享动效层用 html:not([data-preset='mono']) —— 只作用于真实页面，主题选择器里的十几个
+ * 预览不参与入场动画。「简约黑白」的契约与出厂观感完全一致，全站不使用渐变与投影。
+ *
+ * 专属质感层用 [data-preset='x']，不带 html：品牌配置页与登录页配置页的预览容器、
+ * 预设缩略图都写着同名属性，于是预览里也能看到毛玻璃、硬阴影、霓虹描边。
+ *
+ * 颜色一律走 --nx-*（由 App 从 antd 解析后的 token 投影而来），不另立色板；
+ * 例外是各预设签名色里那几个取不到的高光/发光值，它们本就属于预设定义。
+ *
+ * 刻意不写 !important：antd 6 的 cssinjs 把哈希类包在 :where() 里降到 0 特异性，
+ * 带上 [data-preset] 与组件类名的选择器已经足够赢；而 !important 会连 antd 自己的
+ * 悬停/选中态一起压掉 —— 表格行悬停反馈就是这么丢的。
+ */
+/* =====================================================================
+ * ① 共享层：动效与层次
+ * ===================================================================== */
+
+:root {
+  /* mono 基线下这些保持「无」：手写外壳继续是直角、无投影、瞬时切换 */
+  --nx-radius: 0px;
+  --nx-radius-lg: 0px;
+  --nx-radius-sm: 0px;
+  --nx-shadow: none;
+  --nx-shadow-lg: none;
+  --nx-shadow-sm: none;
+  --nx-line-width: 1px;
+  --nx-motion: 0s;
+  --nx-motion-slow: 0s;
+  --nx-ease: ease;
+  --nx-ease-out: ease-out;
+  --nx-hover-fill: var(--nx-fill);
+  --nx-active-fill: var(--nx-line);
+  --nx-elevated: var(--nx-panel);
+}
+
+/* 入场：整页淡入 + 8px 上浮。100% 落在 transform:none 而不是 translateY(0)——
+   后者会让 .nx-page 永久成为包含块，把内部 position:fixed 的元素钉在这棵子树里。 */
+@keyframes nx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 骨架微光：加载中不再是一句「加载中…」，而是与真实布局同形的占位 */
+@keyframes nx-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+/* 状态点的呼吸：只给「执行中/处理中」这类真的在动的状态用 */
+@keyframes nx-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+html:not([data-preset='mono']) .nx-page {
+  animation: nx-rise var(--nx-motion-slow, 0.3s) var(--nx-ease-out, ease-out) both;
+}
+
+/* 分块容器：圆角 + 轻投影 + 悬停微升。多个分块竖排时靠 animation-delay 依次进场 */
+html:not([data-preset='mono']) .nx-section {
+  border-radius: var(--nx-radius-lg);
+  border-color: var(--nx-line);
+  box-shadow: var(--nx-shadow-sm);
+  overflow: hidden;
+  transition:
+    box-shadow var(--nx-motion) var(--nx-ease),
+    border-color var(--nx-motion) var(--nx-ease);
+  animation: nx-rise var(--nx-motion-slow) var(--nx-ease-out) both;
+}
+
+html:not([data-preset='mono']) .nx-section:hover {
+  box-shadow: var(--nx-shadow);
+  border-color: var(--nx-line-strong);
+}
+
+html:not([data-preset='mono']) .nx-section:nth-child(1) { animation-delay: 0ms; }
+html:not([data-preset='mono']) .nx-section:nth-child(2) { animation-delay: 45ms; }
+html:not([data-preset='mono']) .nx-section:nth-child(3) { animation-delay: 90ms; }
+html:not([data-preset='mono']) .nx-section:nth-child(4) { animation-delay: 135ms; }
+html:not([data-preset='mono']) .nx-section:nth-child(n + 5) { animation-delay: 180ms; }
+
+html:not([data-preset='mono']) .nx-section-head {
+  border-bottom-color: var(--nx-line);
+  background: var(--nx-fill);
+}
+
+html:not([data-preset='mono']) .nx-section-title {
+  letter-spacing: 0;
+}
+
+/* 指标格：从「网格线」升级成「卡片阵列」，数值用等宽数字防止跳动 */
+html:not([data-preset='mono']) .nx-metric-grid {
+  border: 0;
+  gap: 12px;
+}
+
+html:not([data-preset='mono']) .nx-metric-cell {
+  border: var(--nx-line-width) solid var(--nx-line);
+  border-radius: var(--nx-radius-lg);
+  background: var(--nx-panel);
+  box-shadow: var(--nx-shadow-sm);
+  transition:
+    transform var(--nx-motion) var(--nx-ease-out),
+    box-shadow var(--nx-motion) var(--nx-ease),
+    border-color var(--nx-motion) var(--nx-ease);
+}
+
+html:not([data-preset='mono']) .nx-metric-cell:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--nx-shadow);
+  border-color: var(--nx-primary, var(--nx-line-strong));
+}
+
+/* 表格外框跟着预设走圆角；行悬停给一段过渡，扫长表格时视线有落点 */
+html:not([data-preset='mono']) .ant-table-wrapper .ant-table {
+  border-radius: var(--nx-radius-lg);
+}
+
+html:not([data-preset='mono']) .ant-table-wrapper .ant-table-container {
+  border-radius: var(--nx-radius-lg);
+}
+
+html:not([data-preset='mono']) .ant-table-tbody > tr > td {
+  transition: background var(--nx-motion) var(--nx-ease);
+}
+
+/* 详情抽屉与弹窗：浮层用大投影，与页面内的轻投影拉开海拔 */
+html:not([data-preset='mono']) .ant-modal-container,
+html:not([data-preset='mono']) .ant-drawer-section {
+  box-shadow: var(--nx-shadow-lg);
+}
+
+html:not([data-preset='mono']) .ant-dropdown-menu,
+html:not([data-preset='mono']) .ant-select-dropdown,
+html:not([data-preset='mono']) .ant-popover-container {
+  box-shadow: var(--nx-shadow-lg);
+}
+
+/*
+ * 键盘聚焦环只给我们自己的外壳元素（tab、命令面板项、卡片按钮等）。
+ * antd 组件自带聚焦态（描边换主色 + activeShadow），再叠一层 outline 会把圆角输入框
+ * 画成方框，所以用 :not([class*='ant-']) 把 antd 节点整个排除掉。
+ * 这里不写 border-radius：那会改掉元素本身的圆角，正是上一版方框聚焦的成因。
+ */
+html:not([data-preset='mono']) :focus-visible:not([class*='ant-']) {
+  outline: 2px solid var(--nx-primary, var(--nx-black));
+  outline-offset: 2px;
+}
+
+/* 滚动条：宽度、圆角、滑块色、悬停态全部取自当前预设，不留浏览器默认样式 */
+html:not([data-preset='mono']) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html:not([data-preset='mono']) ::-webkit-scrollbar-thumb {
+  background: var(--nx-line-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  transition: background var(--nx-motion) var(--nx-ease);
+}
+
+html:not([data-preset='mono']) ::-webkit-scrollbar-thumb:hover {
+  background: var(--nx-primary, var(--nx-muted));
+  background-clip: content-box;
+}
+
+html:not([data-preset='mono']) ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 骨架屏占位：与真实内容同形，避免加载完成时布局跳一次 */
+.nx-skeleton {
+  display: block;
+  border-radius: var(--nx-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--nx-fill) 25%,
+    var(--nx-hover-fill, var(--nx-line)) 37%,
+    var(--nx-fill) 63%
+  );
+  background-size: 200% 100%;
+  animation: nx-shimmer 1.4s ease-in-out infinite;
+}
+
+/* 状态点：Tag 前置圆点，用于长表格中的快速状态识别 */
+.nx-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.nx-dot--live {
+  animation: nx-pulse 1.4s var(--nx-ease, ease-in-out) infinite;
+}
+
+/* 空态：图标 + 主文案 + 次文案 + 动作，比一句「暂无数据」更能告诉管理员下一步做什么 */
+.nx-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  text-align: center;
+  animation: nx-fade var(--nx-motion-slow, 0.2s) var(--nx-ease-out, ease-out) both;
+}
+
+.nx-empty-state__icon {
+  font-size: 30px;
+  line-height: 1;
+  color: var(--nx-faint);
+  opacity: 0.75;
+}
+
+.nx-empty-state__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nx-text);
+}
+
+.nx-empty-state__hint {
+  font-size: 12px;
+  color: var(--nx-muted);
+  max-width: 420px;
+  line-height: 1.6;
+}
+
+/* =====================================================================
+ * ② 各预设专属质感（只留 token 与语义层表达不出的部分）
+ * ===================================================================== */
+
+/* ---------- 玻璃 ---------- *
+ * 半透明底、内高光与 12px 模糊已由 presetProps 的语义 styles 下发到 antd 组件；
+ * 这里只补手写外壳、表格、布局三段，以及没有语义键的 Radio.Button / Segmented 滑块。
+ * 毛玻璃必须有彩色底图才看得出来，所以这套预设自带一层极光底。
+ */
+[data-preset='glass'] body {
+  background:
+    radial-gradient(1100px 620px at 12% -8%, #cfe4ff 0%, transparent 62%),
+    radial-gradient(900px 560px at 92% 4%, #ffd9ec 0%, transparent 58%),
+    radial-gradient(1000px 700px at 68% 104%, #d6f5e8 0%, transparent 60%),
+    linear-gradient(160deg, #eef3ff 0%, #f7f0ff 48%, #eafaf4 100%);
+  background-attachment: fixed;
+}
+
+[data-preset='glass'] {
+  --nx-glass-border:
+    0 8px 24px rgba(85, 85, 85, 0.1),
+    inset 0 0 5px 2px rgba(255, 255, 255, 0.3),
+    inset 0 5px 2px rgba(255, 255, 255, 0.2);
+}
+
+[data-preset='glass'] .nx-section,
+[data-preset='glass'] .nx-metric-cell,
+[data-preset='glass'] .ant-table-wrapper .ant-table,
+[data-preset='glass'] .ant-drawer-section {
+  background: color-mix(in srgb, var(--nx-panel) 40%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--nx-glass-border);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+[data-preset='glass'] .nx-section-head,
+[data-preset='glass'] .ant-table-wrapper .ant-table-thead > tr > th {
+  background: color-mix(in srgb, var(--nx-panel) 26%, transparent);
+}
+
+/* 单元格透明，让表格整体的毛玻璃透上来。不加 !important —— antd 6 的行悬停是
+   .ant-table-cell-row-hover 类（4 个类名），特异性高于这里，悬停反馈才能保留 */
+[data-preset='glass'] .ant-table-wrapper .ant-table-tbody > tr > td {
+  background: transparent;
+}
+
+[data-preset='glass'] .ant-layout-header,
+[data-preset='glass'] .ant-layout-sider,
+[data-preset='glass'] .nx-subheader {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+[data-preset='glass'] .ant-btn:not(.ant-btn-primary):not(.ant-btn-link):not(.ant-btn-text) {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* 弹窗容器本身不模糊，只模糊内容面——否则遮罩会被二次模糊成一片糊 */
+[data-preset='glass'] .ant-modal-wrap,
+[data-preset='glass'] .ant-drawer-mask {
+  backdrop-filter: none;
+}
+
+/* 下拉的 ul 自带不透明底，会把外层的毛玻璃整块挡住 */
+[data-preset='glass'] .ant-dropdown-menu {
+  background: transparent;
+}
+
+/* Radio.Button 与 Segmented 的滑块没有语义键，只能走 CSS。
+   选中/悬停三档白度与半透明面板同一口径 */
+[data-preset='glass'] .ant-radio-button-wrapper {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+[data-preset='glass'] .ant-radio-button-wrapper:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+[data-preset='glass'] .ant-radio-button-wrapper-checked {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+[data-preset='glass'] .ant-radio-button-wrapper-checked::before {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+[data-preset='glass'] .ant-segmented-thumb,
+[data-preset='glass'] .ant-segmented-item-selected {
+  background: color-mix(in srgb, var(--nx-panel) 40%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--nx-glass-border);
+}
+
+/* ---------- 卡通 ---------- *
+ * 2px 墨绿描边由全局 lineWidth / colorBorder token 给出，弹窗与浮层走语义层；
+ * 这里只补手写外壳与表格。
+ */
+[data-preset='cartoon'] .nx-section,
+[data-preset='cartoon'] .nx-metric-cell,
+[data-preset='cartoon'] .ant-table-wrapper .ant-table-container {
+  border: var(--nx-line-width) solid var(--nx-line-strong);
+}
+
+/* ---------- 插画 ---------- *
+ * 3px 粗描边与 4px 硬阴影已下发到 antd 组件；卡片走 Card.boxShadowTertiary token。
+ * 按钮的阴影必须留在这里：悬停时位移与阴影一起变，行内值会把悬停态压死。
+ */
+[data-preset='illustration'] {
+  --nx-hard-shadow: 4px 4px 0 var(--nx-line-strong);
+}
+
+[data-preset='illustration'] .nx-section,
+[data-preset='illustration'] .nx-metric-cell,
+[data-preset='illustration'] .ant-table-wrapper .ant-table-container {
+  border: var(--nx-line-width) solid var(--nx-line-strong);
+  box-shadow: var(--nx-hard-shadow);
+}
+
+[data-preset='illustration'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text) {
+  box-shadow: 3px 3px 0 var(--nx-line-strong);
+  transition:
+    transform var(--nx-motion) var(--nx-ease-out),
+    box-shadow var(--nx-motion) var(--nx-ease-out);
+}
+
+[data-preset='illustration'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--nx-line-strong);
+}
+
+[data-preset='illustration'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text):active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--nx-line-strong);
+}
+
+[data-preset='illustration'] .nx-metric-cell:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--nx-line-strong);
+}
+
+/* ---------- 极客 ---------- *
+ * 霓虹描边与内外发光已下发到 antd 组件；选中菜单项的近黑文字走
+ * Menu.darkItemSelectedColor token。这里只补手写外壳、卡片、下拉与弹窗标题那条霓虹线。
+ */
+[data-preset='geek'] {
+  --nx-neon: 0 0 3px var(--nx-primary), inset 0 0 10px color-mix(in srgb, var(--nx-primary) 22%, transparent);
+}
+
+[data-preset='geek'] body {
+  background:
+    radial-gradient(900px 520px at 50% -10%, rgba(57, 255, 20, 0.07) 0%, transparent 70%),
+    #030603;
+  background-attachment: fixed;
+}
+
+[data-preset='geek'] .nx-section,
+[data-preset='geek'] .nx-metric-cell,
+[data-preset='geek'] .ant-card,
+[data-preset='geek'] .ant-table-wrapper .ant-table-container,
+[data-preset='geek'] .ant-dropdown-menu {
+  border: var(--nx-line-width) solid var(--nx-primary);
+  box-shadow: var(--nx-neon);
+}
+
+/* 弹窗标题下那条发光分隔线：伪元素没有语义键 */
+[data-preset='geek'] .ant-modal-header {
+  position: relative;
+}
+
+[data-preset='geek'] .ant-modal-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--nx-line-width);
+  background: var(--nx-primary);
+  box-shadow: 0 0 6px var(--nx-primary);
+}
+
+[data-preset='geek'] .nx-section-title,
+[data-preset='geek'] .nx-metric-value {
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+[data-preset='geek'] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--nx-primary) 55%, transparent);
+  background-clip: content-box;
+}
+
+/* ---------- 静谧：深棕侧栏 + 暖纸正文，菜单直角、层次靠色不靠影 ---------- */
+[data-preset='serene'] .ant-layout-sider .ant-menu-item {
+  transition:
+    background var(--nx-motion) var(--nx-ease),
+    color var(--nx-motion) var(--nx-ease);
+}
+
+[data-preset='serene'] .nx-section-head {
+  background: color-mix(in srgb, var(--nx-panel) 70%, #f3efe8);
+}
+
+/* ---------- 递进投影：五级投影，卡片悬停升至第二级 ---------- */
+[data-preset='lobe'] .nx-section:hover,
+[data-preset='lobe'] .nx-metric-cell:hover {
+  box-shadow: var(--nx-shadow-lg);
+}
+
+/* ---------- 中性描边：双层柔和投影与中性描边 ---------- */
+[data-preset='shadcn'] .nx-section-head {
+  background: color-mix(in srgb, var(--nx-panel) 88%, var(--nx-fill));
+}
+
+/* ---------- 晴空蓝：深色顶栏是识别点，顶栏内的文字与图标要跟着反色 ---------- */
+[data-preset='v4'] .ant-layout-header,
+[data-preset='v4'] .ant-layout-header .nx-brand-name,
+[data-preset='v4'] .ant-layout-header .ant-btn-text,
+[data-preset='v4'] .ant-layout-header .anticon {
+  color: #ffffff;
+}
+
+[data-preset='v4'] .ant-layout-header .ant-btn-text:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- 紧凑描边：渐变按钮与内高光 ---------- *
+ * 渐变是 background-image，antd 的按钮与下拉项在任何状态下都不声明这个属性，
+ * 因此特异性足够，无需 !important。基态须写在 CSS 中，行内样式会覆盖 :hover / :active。
+ */
+[data-preset='bootstrap'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text) {
+  background-image: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  border-color: rgba(0, 0, 0, 0.3);
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.2);
+  transition: none;
+}
+
+/* 默认按钮位于浅色底上，深色文字投影产生视觉噪点；改以加重底边表达层次 */
+[data-preset='bootstrap'] .ant-btn-variant-outlined,
+[data-preset='bootstrap'] .ant-btn-variant-filled {
+  text-shadow: none;
+  border-bottom-color: rgba(0, 0, 0, 0.5);
+}
+
+[data-preset='bootstrap'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text):hover,
+[data-preset='bootstrap'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text):active {
+  background-image: linear-gradient(rgba(0, 0, 0, 0.15) 100%);
+}
+
+[data-preset='bootstrap'] .ant-btn:not(.ant-btn-link):not(.ant-btn-text):active {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+
+[data-preset='bootstrap'] .ant-dropdown-menu-item,
+[data-preset='bootstrap'] .ant-select-item-option {
+  border-radius: 0;
+  transition: none;
+}
+
+[data-preset='bootstrap'] .ant-dropdown-menu-item:hover,
+[data-preset='bootstrap'] .ant-dropdown-menu-item-active,
+[data-preset='bootstrap'] .ant-select-item-option-active {
+  background-image: linear-gradient(to bottom, var(--nx-primary), var(--nx-primary-ink));
+  color: #ffffff;
+}
+
+/* =====================================================================
+ * 主题选择器
+ *
+ * 卡片悬停微升 + 描边转主色，让「这一格可以点」不必靠文案说明。
+ * 缩略图自带一层底图，否则毛玻璃预览里没有东西可模糊，看起来只是一块灰。
+ * ===================================================================== */
+.nx-preset-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--nx-shadow, 0 4px 14px rgba(0, 0, 0, 0.1));
+  border-color: var(--nx-primary, var(--nx-black));
+}
+
+.nx-preset-card:focus-visible {
+  outline: 2px solid var(--nx-primary, var(--nx-black));
+  outline-offset: 2px;
+}
+
+/*
+ * 缩略图的底图走伪元素而不是元素自身的 background：组件已经把预设的登录背景写成行内样式，
+ * 行内值会盖掉任何 CSS 背景。isolation 让 z-index:-1 停在缩略图自己的层叠上下文里 ——
+ * 压在行内底色之上、内容之下，正是「毛玻璃要有东西可模糊」需要的那一层。
+ */
+.nx-preset-thumb {
+  position: relative;
+  isolation: isolate;
+}
+
+[data-preset='glass'] .nx-preset-thumb::before,
+[data-preset='geek'] .nx-preset-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+[data-preset='glass'] .nx-preset-thumb::before {
+  background:
+    radial-gradient(120px 80px at 18% 8%, #cfe4ff 0%, transparent 70%),
+    radial-gradient(110px 70px at 88% 92%, #ffd9ec 0%, transparent 70%),
+    linear-gradient(150deg, #eef3ff, #f7f0ff 55%, #eafaf4);
+}
+
+[data-preset='geek'] .nx-preset-thumb::before {
+  background:
+    radial-gradient(120px 70px at 50% 0%, rgba(57, 255, 20, 0.14) 0%, transparent 72%),
+    #030603;
+}
+
+/* =====================================================================
+ * 无障碍：尊重系统的「减少动态效果」
+ *
+ * 前庭敏感用户开了这个开关就不该再看到入场位移与呼吸点。
+ * 颜色、层次、投影全部保留 —— 那些不是动效，去掉反而丢信息。
+ * ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .nx-dot--live {
+    animation: none !important;
+  }
+
+  .nx-skeleton {
+    animation: none !important;
+    background: var(--nx-fill);
+  }
+}

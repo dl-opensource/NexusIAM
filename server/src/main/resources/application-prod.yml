@@ -1,0 +1,40 @@
+# 生产 profile。deploy/docker-compose.yml 与 deploy/k8s/10-config-secret.yaml 都把
+# SPRING_PROFILES_ACTIVE 设为 prod，所以这里只放「必须与本地开发默认值不同」的项，
+# 其余全部继承 application.yml 并继续由环境变量控制。
+#
+# 本地开发不激活任何 profile，直接吃 application.yml 的默认值。
+
+spring:
+  thymeleaf:
+    # 开发期改模板要立刻看到效果；生产期模板打在 jar 里永不变化，
+    # cache=false 会让每次渲染都重新解析一遍 classpath 资源，纯浪费
+    cache: true
+  sql:
+    init:
+      # 保持 always：88 张表全是 CREATE TABLE IF NOT EXISTS，
+      # 09_seed_reference.sql 的 8 条种子数据全部带 ON DUPLICATE KEY UPDATE 且都有对应唯一键，
+      # 重复执行与多副本并发执行都是安全的。改成 never 则新库必须先手工跑脚本才能启动。
+      mode: ${SQL_INIT_MODE:always}
+
+springdoc:
+  # /v3/api-docs 与 /swagger-ui/** 在 SecurityConfig 里属于匿名可达路径，
+  # 生产环境开着等于把全部接口面（含参数与字段名）公开发布。
+  # 需要临时排查时显式设 OPENAPI_ENABLED=true 再滚动重启，别长期开着。
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${OPENAPI_ENABLED:false}
+
+nexusiam:
+  security:
+    # 对外走 HTTPS 时必须置 true，否则会话 Cookie 会同时从明文链路上发出去。
+    # 默认仍是 false：compose 的网关默认只监听 80，置 true 会让登录直接失效，
+    # 该问题比 Cookie 缺少 Secure 更难定位。启用 TLS 的地方（k8s Ingress、取消注释 443 server 块）
+    # 必须同时设 SESSION_COOKIE_SECURE=true。
+    cookie-secure: ${SESSION_COOKIE_SECURE:false}
+
+logging:
+  level:
+    # 生产不打 MyBatis SQL：里面会出现口令哈希、密钥密文与用户 PII
+    com.baomidou.mybatisplus: WARN
+    com.nexusiam: ${LOG_LEVEL_APP:INFO}

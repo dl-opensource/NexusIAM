@@ -1,0 +1,12 @@
+{
+  "cardType": "action_card",
+  "title": "{{title}}",
+  "text": "{{body}}",
+  "actions": [
+    {
+      "label": "查看详情 / View details",
+      "url": "{{actionUrl}}"
+    }
+  ],
+  "footer": "本消息由 {{platformName}} 自动发送，请勿直接回复。 / Sent automatically by {{platformName}}. Please do not reply."
+}

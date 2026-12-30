@@ -1,0 +1,44 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: nexusiam
+  namespace: nexusiam
+  labels:
+    app.kubernetes.io/name: nexusiam
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # 多租户按域名分流：*.iam.example.com 全部进入同一后端，
+    # 由 TenantResolveFilter 依据 Host 解析租户
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - iam.example.com
+        - "*.iam.example.com"
+      secretName: nexusiam-tls
+  rules:
+    - host: iam.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexusiam-gateway
+                port:
+                  number: 80
+    # 泛域名：租户自定义域名的兜底入口
+    - host: "*.iam.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nexusiam-gateway
+                port:
+                  number: 80

@@ -1,0 +1,177 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexusiam-server
+  namespace: nexusiam
+  labels:
+    app.kubernetes.io/component: server
+spec:
+  selector:
+    app.kubernetes.io/component: server
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexusiam-server
+  namespace: nexusiam
+  labels:
+    app.kubernetes.io/component: server
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  # 会话存于 Redis，可水平扩展。
+  # 但多副本必须显式配置相同的 NEXUSIAM_MASTER_KEY：
+  # 留空时每个 Pod 会生成各自的随机 KEK，导致 A 副本加密的数据 B 副本无法解密。
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: server
+        app.kubernetes.io/version: "1.0.0"
+      annotations:
+        # 保持关闭：/actuator/prometheus 端点已存在（项目打包了 micrometer-registry-prometheus），
+        # 但它落在 ApiAccessRules 的「/actuator/** 需机器凭证」规则下，而 Pod 注解无法表达鉴权，
+        # 开着这三行只会让 Prometheus 永久抓取失败并刷 scrape error。
+        # 需要指标时按以下步骤接：
+        #   1) 建一个放 API Key 的 Secret，用 ServiceMonitor 或独立的 scrape job 带上
+        #      Authorization 头去抓；
+        #   2) 让抓取源在网络层到得了这个路径——网关对 /actuator/ 是 404，
+        #      所以直连 Pod:8080，或在前置 nginx 上只为抓取源开一段 location；
+        #   3) 注解保持 "false"：改成 "true" 会与 ServiceMonitor 重复抓取，且过不了鉴权。
+        # 不接 Prometheus 也能观测：/actuator/metrics 与 /actuator/health 可用，
+        # 前者需要机器凭证，后者匿名可达（但网关层限制见 deploy/nginx/nexusiam.conf）。
+        prometheus.io/scrape: "false"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: server
+          image: nexusiam/server:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: nexusiam-config
+            - secretRef:
+                name: nexusiam-secret
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/nexusiam
+          # 10 分钟启动预算。建表脚本（spring.sql.init，88 条 CREATE TABLE IF NOT EXISTS）跑在
+          # **端口绑定之前**，这段时间 /actuator/health 不可达，所以探针必须能等。
+          # 本仓已无运行期迁移：启动期不再有加列 / 回填 / 建索引，大表 uuid 回填那种几分钟的 DDL
+          # 已经不存在；这里的余量只是给慢环境兜底，不再是等 DDL 跑完的硬需求。
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            failureThreshold: 120
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # 给 Ingress 摘除端点留出时间，避免滚动更新期间 502
+                command: ["sh", "-c", "sleep 10"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        # 本地对象存储需要 ReadWriteMany；若使用 S3/OSS/COS 可改为 emptyDir
+        - name: data
+          persistentVolumeClaim:
+            claimName: nexusiam-server-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nexusiam-server-data
+  namespace: nexusiam
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: nexusiam-server
+  namespace: nexusiam
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: nexusiam-server
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: nexusiam-server
+  namespace: nexusiam
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server

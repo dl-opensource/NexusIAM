@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<!--
+  OAuth2/OIDC 授权同意页。协议链上的服务端渲染页面，不加载任何脚本也能完成全部操作。
+
+  同意与拒绝是两个并列的 form，不是一个 form 配两个按钮：
+  SAS 判定"用户拒绝"的依据就是回 POST 时一个 scope 参数都没有
+  （OAuth2AuthorizationConsentAuthenticationProvider 会把已存的同意记录 revoke 掉、
+  删掉授权记录，再以 access_denied 回跳客户端；SAS 自带的 DefaultConsentPage
+  用 reset() + submit() 达到同样效果）。拒绝表单因此不含任何 scope 字段，
+  也就不需要脚本去清空勾选框。
+
+  所有动态内容一律走 th:text / th:value，由 Thymeleaf 默认转义；
+  复选框的 id 用序号而不是 scope 原值，不把请求参数写进标记的属性名。
+-->
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title th:text="${pageTitle}">请求访问你的账号</title>
+<th:block th:replace="~{oauth2/consent-fragments :: styles}"></th:block>
+</head>
+<body>
+<div class="shell" th:classappend="${layoutClass}">
+
+  <aside class="side" th:if="${layoutClass == 'layout-split'}">
+    <div class="side-name" th:text="${platformName}">NexusIAM</div>
+    <div class="side-slogan" th:if="${slogan}" th:text="${slogan}"></div>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <img class="logo" th:if="${showLogo}" th:src="${logoUrl}" alt="">
+      <span class="platform" th:text="${platformName}">NexusIAM</span>
+    </header>
+
+    <h1 class="title" th:text="${pageTitle}">请求访问你的账号</h1>
+    <p class="subtitle" th:if="${subtitle}" th:text="${subtitle}"></p>
+
+    <p class="lede">
+      <strong class="client" th:text="${clientName}">NexusIAM 控制台</strong>
+      <span> 请求访问你的账号</span>
+    </p>
+    <p class="identity">
+      <span>以 </span><strong th:text="${principalName}">用户</strong><span> 的身份登录</span>
+    </p>
+    <p class="client-desc" th:if="${clientDescription}" th:text="${clientDescription}"></p>
+    <p class="meta">应用标识 <code th:text="${clientId}">nexusiam-console</code></p>
+
+    <p class="note" th:if="${userCode}">
+      你正在为一台设备授权，设备码为 <code th:text="${userCode}">WDJB-MJHT</code>。
+      请确认它与设备屏幕上显示的一致，不一致说明有人正在尝试登录你的账号。
+    </p>
+
+    <p class="auto" th:if="${autoSubmit}">
+      本次请求的权限你此前已全部授予，页面会自动继续；若没有跳转，请点击下方按钮。
+    </p>
+
+    <form id="consent-approve" method="post" th:action="${postAction}">
+      <input type="hidden" name="client_id" th:value="${clientId}">
+      <input type="hidden" name="state" th:value="${state}">
+      <input type="hidden" name="user_code" th:if="${userCode}" th:value="${userCode}">
+      <!--
+        已同意范围随表单回传，授权服务器将其与既有同意记录合并。
+        显式回传使本次授权保留既有范围这一行为在页面上可见。
+        拒绝表单不含这些字段：缺少 scope 参数即为拒绝。
+      -->
+      <input type="hidden" name="scope" th:each="item : ${grantedScopes}" th:value="${item.value}">
+
+      <th:block th:if="${hasPending}">
+        <p class="section">该应用请求以下权限，请勾选你愿意授予的项：</p>
+        <ul class="scopes">
+          <li class="scope" th:each="item, it : ${pendingScopes}">
+            <input class="box" type="checkbox" name="scope"
+                   th:id="'scope-' + ${it.index}" th:value="${item.value}">
+            <label class="scope-text" th:for="'scope-' + ${it.index}">
+              <span class="scope-name" th:text="${item.title}">读取你的基本资料</span>
+              <span class="scope-code" th:text="${item.value}">profile</span>
+              <span class="scope-detail" th:text="${item.detail}"></span>
+            </label>
+          </li>
+        </ul>
+      </th:block>
+
+      <th:block th:if="${hasGranted}">
+        <p class="section">你此前已授予该应用以下权限：</p>
+        <ul class="scopes">
+          <li class="scope" th:each="item : ${grantedScopes}">
+            <span class="tag">已授予</span>
+            <span class="scope-text">
+              <span class="scope-name" th:text="${item.title}">读取你的基本资料</span>
+              <span class="scope-code" th:text="${item.value}">profile</span>
+            </span>
+          </li>
+        </ul>
+      </th:block>
+
+      <p class="always" th:text="${alwaysSharedNote}"></p>
+      <p class="hint" th:if="${hasPending}">不勾选任何权限并点击"同意"，等同于拒绝本次授权。</p>
+
+      <div class="actions">
+        <button type="submit" class="btn solid" th:text="${approveText}">同意并继续</button>
+      </div>
+    </form>
+
+    <form class="deny" method="post" th:action="${postAction}" th:if="${hasPending}">
+      <input type="hidden" name="client_id" th:value="${clientId}">
+      <input type="hidden" name="state" th:value="${state}">
+      <input type="hidden" name="user_code" th:if="${userCode}" th:value="${userCode}">
+      <div class="actions">
+        <button type="submit" class="btn plain" th:text="${denyText}">拒绝</button>
+      </div>
+    </form>
+
+    <footer class="foot" th:if="${showFooter}" th:text="${copyrightText}"></footer>
+  </main>
+</div>
+<script th:if="${autoSubmit}">document.getElementById('consent-approve').submit();</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!--
+  授权同意页的失败出口。client_id 未注册、state 缺失或对不上当前登录身份时走这里。
+
+  刻意不复用 consent.html：那一屏有表单和 scope 列表，把错误塞进去会让用户在
+  一个不能提交的页面上找按钮。这里只给一句能看懂的中文说明和下一步动作，
+  不回显任何请求参数的原始值 —— 地址栏里的 client_id / state 都是外部可控输入。
+-->
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title th:text="${pageTitle}">授权无法继续</title>
+<th:block th:replace="~{oauth2/consent-fragments :: styles}"></th:block>
+</head>
+<body>
+<div class="shell" th:classappend="${layoutClass}">
+
+  <aside class="side" th:if="${layoutClass == 'layout-split'}">
+    <div class="side-name" th:text="${platformName}">NexusIAM</div>
+    <div class="side-slogan" th:if="${slogan}" th:text="${slogan}"></div>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <img class="logo" th:if="${showLogo}" th:src="${logoUrl}" alt="">
+      <span class="platform" th:text="${platformName}">NexusIAM</span>
+    </header>
+
+    <h1 class="title" th:text="${errorTitle}">授权无法继续</h1>
+    <p class="err" th:text="${errorDetail}">请返回应用重新发起登录。</p>
+    <p class="identity">当前登录身份：<strong th:text="${principalName}">未登录</strong></p>
+
+    <footer class="foot" th:if="${showFooter}" th:text="${copyrightText}"></footer>
+  </main>
+</div>
+</body>
+</html>

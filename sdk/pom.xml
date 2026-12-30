@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.3.5</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>cn.devloom</groupId>
+    <artifactId>nexusiam-openapi-sdk</artifactId>
+    <version>1.0.0</version>
+    <name>nexusiam-openapi-sdk</name>
+    <description>NexusIAM 开放 API 的 Java SDK，同时提供 Spring Boot 自动装配</description>
+
+    <url>https://github.com/dl-opensource/NexusIAM</url>
+
+    <scm>
+        <connection>scm:git:https://github.com/dl-opensource/NexusIAM.git</connection>
+        <developerConnection>scm:git:git@github.com:dl-opensource/NexusIAM.git</developerConnection>
+        <url>https://github.com/dl-opensource/NexusIAM</url>
+    </scm>
+
+    <licenses>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>The NexusIAM Authors</name>
+            <email>opensource@devloom.cn</email>
+        </developer>
+    </developers>
+
+    <properties>
+        <java.version>21</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencies>
+        <!--
+          JSON 是本 SDK 唯一的硬依赖。选 Jackson 而不是「零依赖手写解析」：
+          SDK 的模型与服务端 DTO 是同一份字段表，而服务端本来就用 Jackson 序列化，
+          用别的库等于把「同名字段、不同日期格式」这类偏差留到运行期才发现。
+        -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- LocalDate / LocalDateTime：令牌与实体里大量使用，缺了它反序列化直接抛异常 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+        <!-- record 反序列化按构造器参数名匹配，缺了它需要编译期 -parameters 且仍然挑剔 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.module</groupId>
+            <artifactId>jackson-module-parameter-names</artifactId>
+        </dependency>
+
+        <!--
+          以下三项都是 optional：纯 Java 调用方不该被拖进 Spring。
+          Spring Boot 应用自带这些依赖，optional 在它们的工程里照常可用；
+          非 Spring 工程不会因此多出任何传递依赖，而自动配置类也永远不会被加载。
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!--
+              刻意不引 spring-boot-maven-plugin：它会把产物 repackage 成可执行 jar，
+              而这里要交付的是一个被别的应用引入的库 jar。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- ConfigurationProperties 的元数据生成需要它 -->
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

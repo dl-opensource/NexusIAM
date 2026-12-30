@@ -1,0 +1,17 @@
+# 仓库根级 .dockerignore：只服务于「以仓库根为构建上下文」的镜像构建，
+# 目前即 docs 镜像（手册内容恢复后要以 ?raw 从 docs/ 打进 bundle，context 必须是仓库根）。
+# console / server 镜像的上下文分别是各自子目录，读的是子目录里的 .dockerignore，不受本文件影响。
+#
+# 安全边界：data/ 里有字段加密 KEK（kek.bin）、日志与存储探针，
+# 任何情况下都不该进入构建上下文，这里显式排除。
+.git/
+.idea/
+.vscode/
+data/
+deploy/
+server/
+console/
+docs-site/node_modules/
+docs-site/dist/
+*.log
+*.iml

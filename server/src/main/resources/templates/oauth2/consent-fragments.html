@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta charset="utf-8">
+<title>consent fragments</title>
+</head>
+<body>
+<!--
+  同意页与其错误页共用的样式外壳。简约黑白：直角、单色、无渐变、无阴影，
+  与 console/src/theme/tokens.ts 的 NEUTRAL 同一套基调。
+
+  结构色（正文、边框、标题）一律写死黑白灰，不消费 --body-background / --text-color：
+  那两个变量会随租户的 colorScheme 翻转成暗色，而本页没有配套的暗色样式表，
+  跟着翻转就会白底白字。品牌只允许作用在主按钮、焦点环与圆角上，
+  租户确实要改别的，走 customCss —— 它排在基础样式之后，能覆盖。
+-->
+<th:block th:fragment="styles">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:#ffffff;
+  color:#262626;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  font-size:14px;
+  line-height:1.7;
+  -webkit-text-size-adjust:100%;
+}
+.shell{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 16px}
+.shell.layout-split{align-items:stretch;padding:0}
+.side{display:none}
+.layout-split .side{
+  display:flex;flex:0 0 38%;flex-direction:column;justify-content:center;
+  padding:48px;background:#111111;color:#ffffff;
+}
+.side-name{font-size:20px;font-weight:600;letter-spacing:.02em}
+.side-slogan{margin-top:10px;font-size:13px;line-height:1.7;color:#a3a3a3}
+.main{width:100%;max-width:560px;background:#ffffff;border:1px solid #e5e5e5;padding:32px}
+.layout-split .main{max-width:none;flex:1 1 auto;margin:auto 0;border:0;border-left:1px solid #e5e5e5;padding:48px}
+.head{display:flex;align-items:center;gap:10px;padding-bottom:20px;border-bottom:1px solid #e5e5e5}
+.logo{display:block;height:24px;width:auto;max-width:140px}
+.platform{font-size:13px;letter-spacing:.04em;color:#737373}
+.title{margin:24px 0 12px;font-size:20px;font-weight:600;line-height:1.4;color:#111111}
+.subtitle{margin:0 0 20px;font-size:13px;color:#737373}
+.lede{margin:0 0 6px;font-size:15px;color:#262626}
+.client{font-weight:600;color:#111111}
+.identity{margin:0 0 6px;font-size:13px;color:#737373}
+.identity strong{font-weight:600;color:#111111}
+.client-desc{margin:0 0 16px;font-size:12px;color:#737373}
+.meta{margin:0 0 20px;font-size:12px;color:#a3a3a3}
+code{
+  padding:0 4px;background:#fafafa;border:1px solid #e5e5e5;color:#1a1a1a;
+  font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  font-size:12px;
+}
+.note{margin:0 0 20px;padding:12px;background:#fafafa;border:1px solid #d4d4d4;font-size:13px;color:#262626}
+.section{margin:0 0 8px;font-size:13px;color:#737373}
+.scopes{list-style:none;margin:0 0 20px;padding:0;border-top:1px solid #e5e5e5}
+.scope{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid #e5e5e5}
+.box{
+  flex:0 0 auto;width:16px;height:16px;margin:4px 0 0;padding:0;
+  appearance:none;-webkit-appearance:none;background:#ffffff;
+  border:1px solid #737373;border-radius:var(--border-radius,0);cursor:pointer;
+}
+.box:checked{background:var(--primary-color,#111111);border-color:var(--primary-color,#111111)}
+.box:checked::after{
+  content:"";display:block;width:8px;height:4px;margin:4px auto 0;
+  border-left:2px solid var(--primary-text-color,#ffffff);
+  border-bottom:2px solid var(--primary-text-color,#ffffff);
+  transform:rotate(-45deg);
+}
+.box:focus-visible{outline:2px solid var(--primary-color,#111111);outline-offset:2px}
+.scope-text{display:block;min-width:0;cursor:pointer}
+.scope-name{display:block;font-size:14px;font-weight:600;color:#111111}
+.scope-code{
+  display:block;margin-top:2px;color:#a3a3a3;font-size:11px;letter-spacing:.02em;
+  font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+.scope-detail{display:block;margin-top:4px;font-size:12px;line-height:1.6;color:#737373}
+.tag{
+  flex:0 0 auto;margin-top:3px;padding:0 6px;font-size:11px;color:#737373;
+  border:1px solid #e5e5e5;border-radius:var(--border-radius,0);
+}
+.always{margin:0 0 6px;font-size:12px;color:#737373}
+.hint{margin:0 0 20px;font-size:12px;color:#a3a3a3}
+.auto{margin:0 0 20px;padding:12px;background:#fafafa;border:1px solid #e5e5e5;font-size:13px;color:#262626}
+.actions{margin:0 0 12px;display:flex;flex-wrap:wrap;gap:12px}
+.btn{
+  font:inherit;font-size:14px;line-height:1.4;padding:9px 22px;cursor:pointer;
+  border:1px solid #111111;border-radius:var(--border-radius,0);
+}
+.btn.solid{background:var(--primary-color,#111111);border-color:var(--primary-color,#111111);color:var(--primary-text-color,#ffffff)}
+.btn.solid:hover{filter:brightness(.92)}
+.btn.plain{background:#ffffff;color:#111111}
+.btn.plain:hover{background:#fafafa}
+.btn:focus-visible{outline:2px solid var(--primary-color,#111111);outline-offset:2px}
+.deny{margin:0}
+.foot{margin-top:24px;padding-top:16px;border-top:1px solid #e5e5e5;font-size:12px;color:#a3a3a3}
+.err{margin:0 0 16px;font-size:14px;color:#262626}
+@media (max-width:640px){
+  .main{padding:24px 20px}
+  .layout-split .side{display:none}
+  .layout-split .main{border-left:0}
+  .btn{flex:1 1 auto}
+}
+</style>
+<style th:if="${hasStyle}" th:utext="${styleBlock}"></style>
+</th:block>
+</body>
+</html>

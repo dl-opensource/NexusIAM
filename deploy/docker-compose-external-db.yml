@@ -1,0 +1,24 @@
+name: nexusiam
+
+# 外部数据库 / Redis 覆盖层：数据库与缓存由 RDS、云 Redis 或自建集群提供时使用。
+#
+#   docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
+#
+# 配合 .env 里的 SPRING_DATASOURCE_URL / SPRING_DATASOURCE_USERNAME /
+# SPRING_DATASOURCE_PASSWORD / SPRING_DATA_REDIS_HOST / SPRING_DATA_REDIS_PORT /
+# SPRING_DATA_REDIS_PASSWORD 一起用。
+#
+# 这里做两件事：
+#   1. 给内置 mysql / redis 打上 bundled profile —— 不显式 --profile bundled 就不会被创建；
+#   2. 用 !reset 抹掉 server 的 depends_on，否则 compose 仍会把这两个服务拉起来等健康检查。
+# 需要 compose v2.24.4+（!reset 标签）。
+
+services:
+  mysql:
+    profiles: ["bundled"]
+
+  redis:
+    profiles: ["bundled"]
+
+  server:
+    depends_on: !reset []

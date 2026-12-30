@@ -1,0 +1,13 @@
+<!-- builtin.email.magic-link · zh-CN · 邮件正文片段：完整 HTML 文档与头部/页脚由品牌外壳自动生成 -->
+<p style="margin:0 0 20px;font-size:18px;font-weight:600;line-height:1.4;color:#111111;">点击链接安全登录</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.7;color:#333333;">您好，{{username}}：</p>
+<p style="margin:0 0 24px;font-size:14px;line-height:1.7;color:#333333;">我们收到了您的登录请求。点击下方按钮即可免密登录 {{platformName}}：</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
+  <tr>
+    <td align="center" style="background:#111111;border:1px solid #111111;border-radius:2px;">
+      <a href="{{loginUrl}}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 36px;font-size:14px;font-weight:600;line-height:1.4;color:#ffffff;text-decoration:none;border-radius:2px;">安全登录</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0 0 24px;font-size:12px;line-height:1.7;color:#666666;word-break:break-all;">如果按钮无法点击，请将以下链接复制到浏览器地址栏打开：<br/><span style="color:#111111;">{{loginUrl}}</span><br/>链接 {{ttlMinutes}} 分钟内有效，且仅可使用一次。</p>
+<p style="margin:0;padding:16px 0 0;border-top:1px solid #e5e5e5;font-size:12px;line-height:1.7;color:#999999;">如果您没有发起登录请求，请忽略本邮件，您的账号不会发生任何变化。请勿将登录链接转发给任何人。</p>

@@ -1,0 +1,89 @@
+# ===== 运行时密钥与数据：一旦提交就等于泄露，且历史无法真正抹掉 =====
+# kek.bin 是数据加密主密钥（KEK）落盘文件，由 NEXUSIAM_MASTER_KEY 留空时首次启动生成。
+# 它一旦进入版本库，所有加密列（上游 IdP 凭据、client secret、SMTP 口令、S3 密钥）
+# 就等于明文公开，只能全量轮换密钥并重加密数据才能补救。
+server/data/
+data/
+**/kek.bin
+*.log
+*.log.*.gz
+logs/
+
+# 证书与私钥。deploy/nginx/nexusiam.conf 的 443 server 块约定把证书放到
+# deploy/nginx/certs/，那个目录里永远是真实私钥，不进版本库。
+# 排除「目录内容」而不是「目录本身」：git 无法重新包含父目录已被排除的文件，
+# 写成 certs/ 会让占位文件也一起丢失，而 compose 的 ./nginx/certs 绑定挂载需要这个目录存在。
+deploy/nginx/certs/*
+!deploy/nginx/certs/.gitkeep
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# ===== 环境变量文件 =====
+# .env.example 是模板，必须提交；真实 .env 里是生产口令，绝不提交。
+.env
+.env.*
+!.env.example
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+
+# ===== 构建产物 =====
+server/target/
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+console/node_modules/
+console/dist/
+console/dist-ssr/
+node_modules/
+dist/
+*.tsbuildinfo
+.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# pnpm 内容寻址仓库：默认在 ~/.local/share/pnpm/store，
+# 但若有人设了 store-dir=.pnpm-store 就会落到仓库里，体积可达数百 MB
+.pnpm-store/
+
+# 本仓库统一用 pnpm 管理依赖，锁文件只有 console/pnpm-lock.yaml。
+# 下面两个一旦出现，必然是误跑了 npm install / yarn，
+# 它们解析出的依赖树会与 pnpm-lock.yaml 悄悄分叉，绝不入库。
+package-lock.json
+yarn.lock
+
+# ===== IDE 与操作系统 =====
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# ===== 本地对象存储 =====
+# STORAGE_TYPE=local 时的上传目录，里面是用户头像、品牌素材等真实文件。
+# 必须锚定到数据目录：裸写 storage/ 会连源码包
+# server/src/main/java/com/nexusiam/storage/ 一起排除，整个存储层就静默丢失了。
+server/data/uploads/
+server/data/storage/
+/var/lib/nexusiam/

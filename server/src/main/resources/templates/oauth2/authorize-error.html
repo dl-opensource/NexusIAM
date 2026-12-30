@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!--
+  授权端点（/oauth2/authorize）不可重定向错误的出口：client_id 未注册、redirect_uri 缺失/不匹配、
+  非法参数、跨租户等。SAS 默认对这些一律 sendError(400) → Whitelabel 英文页，
+  这里换成品牌化中文页。所有文案来自后端固定词表，绝不回显地址栏里的原始参数值。
+-->
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title th:text="${pageTitle}">授权无法继续</title>
+    <th:block th:replace="~{oauth2/consent-fragments :: styles}"></th:block>
+</head>
+<body>
+<div class="shell" th:classappend="${layoutClass}">
+
+    <aside class="side" th:if="${layoutClass == 'layout-split'}">
+        <div class="side-name" th:text="${platformName}">NexusIAM</div>
+        <div class="side-slogan" th:if="${slogan}" th:text="${slogan}"></div>
+    </aside>
+
+    <main class="main">
+        <header class="head">
+            <img class="logo" th:if="${showLogo}" th:src="${logoUrl}" alt="">
+            <span class="platform" th:text="${platformName}">NexusIAM</span>
+        </header>
+
+        <h1 class="title" th:text="${errorTitle}">授权无法继续</h1>
+        <p class="err" th:text="${errorDetail}">请返回应用重新发起登录。</p>
+        <p class="meta" th:if="${errorCode}">错误码：<code th:text="${errorCode}">invalid_request</code></p>
+
+        <footer class="foot" th:if="${showFooter}" th:text="${copyrightText}"></footer>
+    </main>
+</div>
+</body>
+</html>
