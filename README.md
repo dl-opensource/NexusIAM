@@ -1,51 +1,214 @@
 # NexusIAM
 
-Identity and access management platform. Multi-tenant, self-hostable, with
-OIDC / OAuth 2.0, SAML 2.0, CAS, SCIM 2.0 and forward-auth support.
+**Self-hosted identity and access management for humans, services and agents.**
 
-## Status
+Multi-tenant. Protocol-complete. Auditable by construction.
 
-Version 1.0.0. Interfaces and database schema may still change between minor
-versions. Review the changelog before upgrading.
+English | [简体中文](README.zh-CN.md)
 
-## Capabilities
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F.svg)](https://spring.io/projects/spring-boot)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A522.18-339933.svg)](https://nodejs.org/)
+[![antd](https://img.shields.io/badge/antd-6-1677FF.svg)](https://ant.design/)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**Protocols**
-- OIDC / OAuth 2.0: authorization code with PKCE (S256), refresh token,
-  client credentials, device authorization grant, token exchange (RFC 8693),
-  introspection and revocation. Back-channel and front-channel logout.
-- SAML 2.0 as identity provider and as service provider. Signed assertions,
-  optional assertion encryption, metadata exchange in both directions.
-- CAS server, SCIM 2.0 server (inbound provisioning) and SCIM client
-  (outbound provisioning to downstream applications).
-- Forward auth and reverse-proxy integration for applications that cannot be
-  modified.
+![NexusIAM sign-in portal](.github/assets/portal-login.png)
 
-**Identity lifecycle**
-- Users, organisations, groups, custom attribute schemas, invitation codes,
-  registration policies, password policies.
-- Directory sync from LDAP, Active Directory, DingTalk, Feishu, WeCom, SCIM,
-  CSV and JDBC sources. Incremental, paged and full refresh; dry run;
-  conflict strategies; reverse push with a retry ledger.
+---
 
-**Access control**
-- Roles and permission codes, a policy engine with a DSL, per-application
-  grants, temporary permissions with approval gating and automatic expiry,
-  access reviews.
+## What it is
 
-**Authentication**
-- Password, TOTP, WebAuthn / passkeys, push approval, recovery codes, magic
-  links, trusted devices, upstream federation, risk-based step-up.
+NexusIAM is a single deployable identity platform. It speaks OIDC, OAuth 2.0,
+SAML 2.0, CAS and SCIM 2.0 to the applications around it, pulls directory data
+from the systems that already hold your people, and records every
+authentication and authorisation decision in an append-only chain.
 
-**Non-human identity**
-- Agents, service accounts, API keys, delegations, tool-level allow/deny
-  rules, call logging, rate and concurrency limits.
+One binary serves many tenants. Each tenant gets its own branding, login page,
+policies and quota, while protocol endpoints, signing keys and audit stay
+isolated per tenant.
 
-**Operations**
-- Append-only audit log with a hash chain, token ledger and phase events,
-  alerts and baselines, multi-tenant quotas, brand and login-page
-  configuration with built-in theme presets.
-- SM2 / SM3 / SM4 support alongside RSA / AES / SHA-2.
+## Highlights
+
+**Protocol coverage in both directions.** NexusIAM is an OIDC provider *and* a
+SAML service provider: it can federate upward to an existing corporate IdP while
+issuing tokens downstream to your applications. Forward auth lets systems that
+cannot be modified sit behind the same login.
+
+**Non-human identity is a first-class citizen.** Agents, service accounts, API
+keys and delegations have their own lifecycle, trust levels, tool-level
+allow/deny rules, call logs and rate limits — not a shared static secret.
+
+**Audit that can be checked.** The audit log is append-only and hash-chained, so
+a removed or altered record is detectable. Token issuance is recorded separately
+as a ledger with per-phase events, which answers "which tokens does this user
+hold right now" and "where did this authorisation fail".
+
+**Access decisions you can explain.** Roles and permission codes combine with a
+policy DSL. Decisions are logged and can be simulated before rollout. Temporary
+permissions are approval-gated, time-boxed and expire on their own.
+
+**Directory sync that survives reality.** LDAP, Active Directory, DingTalk,
+Feishu, WeCom, SCIM, CSV and JDBC sources. Paged and incremental runs, dry run,
+explicit conflict strategies, deletion detection, and reverse push with a retry
+ledger.
+
+**Brandable without a fork.** 15 built-in theme presets carry a full design-token
+contract, and platform administrators can publish additional themes. Presets are
+stored as an enum code — never as arbitrary CSS or JavaScript — so a published
+theme cannot become an injection channel.
+
+**Chinese cryptographic standards alongside the usual ones.** SM2 / SM3 / SM4
+are available next to RSA / AES / SHA-2, selected by configuration.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph clients["Clients"]
+        B["Browser"]
+        A["Business application"]
+        S["SDK / open API caller"]
+    end
+
+    subgraph edge["Edge"]
+        G["nginx gateway<br/>protocol routing · issuer redirect"]
+    end
+
+    subgraph app["NexusIAM server (Spring Boot 3.3 / Java 21)"]
+        P["Protocol layer<br/>OIDC · OAuth2 · SAML2 · CAS · SCIM2 · forward-auth"]
+        C["Console API<br/>session + XSRF · permission codes"]
+        O["Open API<br/>application token · per-dataset grants"]
+        E["Policy engine<br/>DSL · AST budget · decision log"]
+        Y["Sync engine<br/>paged · incremental · reverse push"]
+        N["Non-human identity<br/>agents · keys · delegations · tool rules"]
+        U["Audit<br/>append-only hash chain · token ledger"]
+    end
+
+    subgraph data["State"]
+        M[("MySQL 8.4")]
+        R[("Redis 7.4<br/>sessions · locks · rate limits")]
+        J["Signing keys<br/>RSA · EC · SM2"]
+    end
+
+    B --> G
+    A --> G
+    S --> G
+    G --> P
+    G --> C
+    G --> O
+    P --> E
+    C --> E
+    O --> E
+    P --> U
+    C --> U
+    O --> U
+    E --> M
+    Y --> M
+    N --> M
+    U --> M
+    P --> R
+    C --> R
+    O --> R
+    P --> J
+```
+
+## Sign-in flow
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant App as Business app
+    participant N as NexusIAM
+    participant IdP as Upstream IdP
+
+    U->>App: access protected page
+    App->>U: 302 to /oauth2/authorize
+    U->>N: authorize (PKCE S256)
+    alt upstream federation
+        N->>IdP: AuthnRequest / authorize
+        IdP-->>N: assertion / code
+        N->>N: verify signature, audience, InResponseTo
+    else local credentials
+        U->>N: password / passkey / TOTP / push
+    end
+    N->>N: policy decision + risk step-up
+    N-->>U: 302 with code
+    U->>App: code
+    App->>N: POST /oauth2/token (code + verifier)
+    N-->>App: id_token + access_token + refresh_token
+    App->>N: /userinfo
+    N-->>App: claims
+    N->>N: append token ledger + audit chain
+```
+
+## Protocol support
+
+| Protocol / capability | Status | Notes |
+| --- | :---: | --- |
+| OIDC / OAuth 2.0 authorization code + PKCE | ✅ | S256 enforced for public clients |
+| Refresh token / client credentials | ✅ | refresh tokens rotate on every use |
+| Device authorization grant (RFC 8628) | ✅ | user code + consent screen |
+| Token exchange (RFC 8693) | ✅ | |
+| Introspection / revocation | ✅ | plus an enforced revocation filter |
+| Back-channel / front-channel logout | ✅ | per-client `logout_token` |
+| SAML 2.0 as IdP | ✅ | signed assertions, optional encryption, metadata |
+| SAML 2.0 as SP | ✅ | assertion signature required; optional signed `AuthnRequest` |
+| CAS server | ✅ | |
+| SCIM 2.0 server (inbound) | ✅ | PATCH, bulk, filter, sort, paging |
+| SCIM 2.0 client (outbound) | ✅ | per-application delivery ledger and retry |
+| Forward auth / reverse proxy | ✅ | fail-closed |
+| Dynamic client registration (RFC 7591) | ⛔ | deliberately not enabled |
+| `jwt-bearer` / `password` grant | ⛔ | deliberately not enabled |
+| CIBA · PAR · DPoP · JAR | ⬜ | roadmap |
+| SAML artifact binding / inbound encrypted assertion | ⛔ | deliberately not implemented |
+| SCIM `/.search`, `/Me`, ETag | ⬜ | roadmap |
+
+`⛔` marks a capability that is deliberately not implemented, not an oversight.
+The reason is recorded in the code next to the boundary it protects.
+
+## Screenshots
+
+| | |
+| :---: | :---: |
+| ![Overview](.github/assets/console-overview.png) | ![Users](.github/assets/console-users.png) |
+| **Overview** — sessions, risk and resource counters | **Directory** — users, organisations, attributes |
+| ![Applications](.github/assets/console-apps.png) | ![Themes](.github/assets/console-themes.png) |
+| **Applications** — protocol configuration and grants | **Themes** — 15 built-in presets with live previews |
+| ![Policies](.github/assets/console-policies.png) | ![Audit](.github/assets/console-audit.png) |
+| **Policies** — DSL editor and decision simulation | **Audit** — append-only hash chain |
+
+Screenshots use local demonstration data.
+
+## Quick start
+
+```bash
+git clone https://github.com/dl-opensource/NexusIAM.git
+cd NexusIAM/deploy
+docker compose -f docker-compose.yml up -d --build
+```
+
+The gateway binds to `127.0.0.1:9080`. Open <http://localhost:9080> and sign in
+with `admin` / `Nexusiam@2026`.
+
+> **That password is a published default.** The account is flagged for a forced
+> password change on first sign-in. Change it before exposing the instance.
+
+Schema creation and reference-data seeding run automatically on first boot; no
+manual DDL is needed. An existing database is reconciled additively at startup.
+
+To use an existing MySQL or Redis instance:
+
+```bash
+cd deploy
+# set SPRING_DATASOURCE_* and SPRING_DATA_REDIS_* in .env first
+docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
+```
+
+Configuration is documented in [`deploy/.env.example`](deploy/.env.example).
+Values marked `【必须修改】` must be changed before production use: the master
+key, the database password, the public base URL and the bootstrap admin
+password.
 
 ## Requirements
 
@@ -54,44 +217,14 @@ versions. Review the changelog before upgrading.
 | JDK | 21 |
 | Maven | 3.9 |
 | Node.js | 22.18 or later |
-| pnpm | 10 (activate with corepack) |
+| pnpm | 10, activated through corepack |
 | MySQL | 8.4 |
 | Redis | 7.4 |
 
-Redis is required at runtime for sessions. Node 22.18 is the minimum because
-the console test suite relies on native TypeScript type stripping.
-
-## Quick start with Docker
-
-```bash
-cd deploy
-docker compose -f docker-compose.yml up -d --build
-```
-
-The gateway listens on `127.0.0.1:9080`. Open <http://localhost:9080> and sign
-in with `admin` / `Nexusiam@2026`. That password is a published default: the
-account is flagged for a forced password change on first sign-in.
-
-Schema creation and reference-data seeding run automatically on first boot.
-No manual DDL is required.
-
-To use an existing MySQL or Redis instance, set the `SPRING_DATASOURCE_*` and
-`SPRING_DATA_REDIS_*` variables and add the overlay:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
-```
-
-Configuration is documented in `deploy/.env.example`. Values marked
-`【必须修改】` must be changed before production use: the master key, the
-database password, the public base URL and the bootstrap admin password.
+Redis is required at runtime for sessions. Node 22.18 is the minimum because the
+console test suite relies on native TypeScript type stripping.
 
 ## Building from source
-
-```bash
-git clone https://github.com/dl-opensource/NexusIAM.git
-cd NexusIAM
-```
 
 ```bash
 # server
@@ -111,22 +244,17 @@ corepack pnpm build
 `corepack` is required: the project pins pnpm 10 through `packageManager` and
 enforces it with `engine-strict`, so an older pnpm fails at install time.
 
-The console development server proxies to the backend:
+Console development server, proxying to a running backend:
 
 ```bash
-cd console && corepack pnpm dev
+cd console
+NEXUSIAM_BACKEND=http://127.0.0.1:8080 corepack pnpm dev
 ```
 
-Set `NEXUSIAM_BACKEND` to point at a running server.
-
-### Running the server without Docker
-
-`mvn spring-boot:run` and `java -jar` require `MYSQL_USER` and
-`MYSQL_PASSWORD` to be set: those placeholders have no default, so startup
-fails fast when they are absent. The Compose path supplies
-`SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` instead, which
-override them. Redis must be reachable; there is no in-memory fallback outside
-the test harness.
+Running the server without Docker requires `MYSQL_USER` and `MYSQL_PASSWORD`:
+those placeholders have no default, so startup fails fast when they are absent.
+The Compose path supplies `SPRING_DATASOURCE_USERNAME` and
+`SPRING_DATASOURCE_PASSWORD`, which override them.
 
 ## Repository layout
 
@@ -140,29 +268,50 @@ the test harness.
 
 ## Tests
 
-The suites run offline. No MySQL, Redis or network access is needed: the
-server harness uses an embedded database in MySQL compatibility mode and
-in-memory cache templates.
+All suites run offline. No MySQL, Redis or network access is required: the server
+harness uses an embedded database in MySQL compatibility mode and in-memory
+cache templates.
 
-## Documentation
+| Suite | Command | Cases |
+| --- | --- | --- |
+| Server | `cd server && mvn test` | 3046 |
+| Java SDK | `cd sdk && mvn test` | 72 |
+| Console | `cd console && corepack pnpm test` | 45 |
 
-The user manual, deployment guide and integration guide are not yet
-published. `deploy/.env.example` and the in-console help text are the current
-configuration references.
+## Roadmap
+
+- CIBA, pushed authorization requests, DPoP, request objects
+- Shared signals / CAEP / RISC
+- SCIM `/.search`, `/Me` and ETag concurrency
+- Additional outbound directory targets and account merging
+- Credential vaulting and session recording for privileged access
+- Console body internationalisation (the mechanism exists; page text is not yet
+  wired to it)
+- Published user manual, deployment guide and integration guide
 
 ## Security
 
-Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately to **opensource@devloom.cn**. Do not open a
+public issue. See [SECURITY.md](SECURITY.md).
+
+Several shipped defaults are unsafe for production and are marked in
+`deploy/.env.example`. In particular: never set `CORS_ALLOWED_ORIGINS` to `*`,
+and never lose the volume holding a generated master key.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+first — it lists the checks a change must pass, including schema compatibility
+on both an empty and an existing database, and permission registration for new
+console routes.
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ## Licence
 
-Apache License 2.0. See [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE).
 
-This product bundles third-party components under their own licences,
-including a JDBC driver licensed under GPLv2 with the Universal FOSS
-Exception. See [NOTICE](NOTICE) for the full attribution and the basis on
-which the combination is distributed.
+Distributable artefacts bundle third-party components under their own licences,
+including a JDBC driver licensed under GPLv2 with the Universal FOSS Exception.
+[NOTICE](NOTICE) records the attributions and the basis on which the combination
+is distributed.
