@@ -1,21 +1,21 @@
 name: release
 
-# 发布官方镜像。
+# 发布官方镜像到 Docker Hub。
 #
 # 触发方式：推送形如 v1.0.0 的标签，或手动运行 workflow 填版本号。
 #
-# 两个目标仓库：
-#   ghcr.io/dl-opensource/nexusiam-{server,console,docs}
-#     用内置 GITHUB_TOKEN 推送，不需要任何额外配置，合并即可用。
+# 发布目标只有一个：
 #   docker.io/devloom0/nexusiam-{server,console,docs}
-#     需要仓库 Secrets：DOCKERHUB_USERNAME 与 DOCKERHUB_TOKEN。
-#     未配置时本流水线只推 GHCR 而不失败（见 probe 任务）。
+#   需要仓库 Secrets：DOCKERHUB_USERNAME 与 DOCKERHUB_TOKEN
+#   （Access Token，权限 Read & Write；不要用账号密码）
 #
-# 两边仓库名保持一致（nexusiam-<组件>），因此部署侧只需要改一个前缀变量。
+# 命名空间取自 Docker Hub 账号。个人账号的命名空间就是用户名本身；若之后创建了名为
+# nexusiam 的组织，只改下面 env.DOCKERHUB_REPO 一行，其余文件里的镜像名同步即可。
 #
 # 为什么在 CI 里构建而不是本地 docker push：
-#   推送需要直连目标 registry 的认证域名，国内网络普遍不通或超时；加速器与镜像代理
-#   只作用于拉取，帮不上推送。GitHub 托管 runner 在境外，链路正常，本地无 Docker 也能发版。
+#   推送需要直连 auth.docker.io 与 registry-1.docker.io，国内网络普遍不通或超时；
+#   加速器与镜像代理只作用于拉取，帮不上推送。GitHub 托管 runner 在境外，链路正常，
+#   本地不装 Docker 也能发版。
 
 on:
   push:
@@ -30,45 +30,32 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  GHCR_REPO: ghcr.io/dl-opensource
-  # Docker Hub 命名空间。个人账号就是用户名；若之后建了名为 nexusiam 的组织，
-  # 改这一行即可，两处仓库的组件名保持一致。
   DOCKERHUB_REPO: devloom0
 
 jobs:
-  # Secrets 未配置时不要让整条流水线红掉：先探测，缺失就只推 GHCR。
-  probe:
-    runs-on: ubuntu-latest
-    outputs:
-      dockerhub: ${{ steps.check.outputs.dockerhub }}
-    steps:
-      - name: 检查 Docker Hub 凭据
-        id: check
-        env:
-          USER: ${{ secrets.DOCKERHUB_USERNAME }}
-          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          if [ -n "$USER" ] && [ -n "$TOKEN" ]; then
-            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
-            echo "检测到 Docker Hub 凭据，将同时推送两处"
-          else
-            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未配置 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN，本次只推送 GHCR。"
-          fi
-
   prepare:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
       is_latest: ${{ steps.ver.outputs.is_latest }}
     steps:
+      - name: 检查 Docker Hub 凭据
+        env:
+          USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$USER" ] || [ -z "$TOKEN" ]; then
+            echo "::error::缺少 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN。"
+            echo "在仓库 Settings → Secrets and variables → Actions 中添加后重试。"
+            exit 1
+          fi
+
       - name: 解析版本号
         id: ver
         env:
@@ -93,7 +80,7 @@ jobs:
           echo "将发布 ${version}（latest=${is_latest}）"
 
   build:
-    needs: [prepare, probe]
+    needs: prepare
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -118,33 +105,15 @@ jobs:
       - name: 设置 BuildKit
         uses: docker/setup-buildx-action@v3
 
-      - name: 登录 GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: 登录 Docker Hub
-        if: needs.probe.outputs.dockerhub == 'true'
         uses: docker/login-action@v3
         with:
           registry: docker.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: 生成 GHCR 标签
-        id: meta-ghcr
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.GHCR_REPO }}/nexusiam-${{ matrix.component }}
-          tags: |
-            type=raw,value=${{ needs.prepare.outputs.version }}
-            ${{ needs.prepare.outputs.is_latest == 'true' && 'type=raw,value=latest' || '' }}
-
-      - name: 生成 Docker Hub 标签
-        if: needs.probe.outputs.dockerhub == 'true'
-        id: meta-dh
+      - name: 生成标签
+        id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.DOCKERHUB_REPO }}/nexusiam-${{ matrix.component }}
@@ -159,23 +128,31 @@ jobs:
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ steps.meta-ghcr.outputs.tags }}
-            ${{ steps.meta-dh.outputs.tags }}
-          labels: ${{ steps.meta-ghcr.outputs.labels }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
   verify:
-    needs: [prepare, build]
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
-      - name: 确认 GHCR 镜像可被匿名拉取
+      # 走 Docker Hub 的公开元数据接口：返回 200 即代表匿名可见可拉取。
+      # 推送成功但仓库被建成 private 时，这一步会失败，而构建日志一切正常。
+      - name: 确认镜像在 Docker Hub 上公开可拉取
         run: |
           set -euo pipefail
           v="${{ needs.prepare.outputs.version }}"
           for c in server console docs; do
-            docker manifest inspect "ghcr.io/dl-opensource/nexusiam-${c}:${v}" > /dev/null \
-              && echo "OK  nexusiam-${c}:${v}" \
-              || { echo "FAIL nexusiam-${c}:${v}"; exit 1; }
+            url="https://hub.docker.com/v2/repositories/${DOCKERHUB_REPO}/nexusiam-${c}/tags/${v}"
+            code="$(curl -s -o /dev/null -w '%{http_code}' "$url")"
+            if [ "$code" = "200" ]; then
+              echo "OK   nexusiam-${c}:${v}"
+            else
+              echo "FAIL nexusiam-${c}:${v} (HTTP $code)"
+              echo "     检查仓库是否存在、是否为 public：https://hub.docker.com/r/${DOCKERHUB_REPO}/nexusiam-${c}"
+              exit 1
+            fi
           done
+        env:
+          DOCKERHUB_REPO: ${{ env.DOCKERHUB_REPO }}

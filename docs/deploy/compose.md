@@ -12,15 +12,17 @@
 
 ## 镜像来源
 
-三个应用镜像默认指向 GHCR，匿名即可拉取，不需要本地构建：
+三个应用镜像发布在 Docker Hub，公开仓库匿名即可拉取，不需要本地构建：
 
 ```text
-ghcr.io/dl-opensource/nexusiam-server:1.0.0
-ghcr.io/dl-opensource/nexusiam-console:1.0.0
-ghcr.io/dl-opensource/nexusiam-docs:1.0.0      # 仅启用 docs profile 时
+devloom0/nexusiam-server:1.0.0
+devloom0/nexusiam-console:1.0.0
+devloom0/nexusiam-docs:1.0.0      # 仅启用 docs profile 时
 ```
 
-同一批镜像也发布到 Docker Hub（`devloom0/nexusiam-*`）。更习惯 Docker Hub 或已建组织命名空间时，改 `.env` 的 `SERVER_IMAGE` / `CONSOLE_IMAGE` / `DOCS_IMAGE` 前缀即可切换，组件名保持一致。网关用原生 `nginx:1.27-alpine` 加挂载配置，不发布镜像。
+换组织命名空间（例如建成 `nexusiam`）或改用自建仓库时，改 `.env` 的
+`SERVER_IMAGE` / `CONSOLE_IMAGE` / `DOCS_IMAGE` 前缀即可，组件名 `nexusiam-<组件>` 保持不变。
+网关用原生 `nginx:1.27-alpine` 加挂载配置，不发布镜像。
 
 ```bash
 docker compose pull            # 拉官方镜像

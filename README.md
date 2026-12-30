@@ -229,10 +229,9 @@ cp .env.example .env
 docker compose -f docker-compose.yml up -d --build
 ```
 
-Images are published to `ghcr.io/dl-opensource/nexusiam-{server,console,docs}`
-and `devloom0/nexusiam-{server,console,docs}` on Docker Hub; `docker compose pull`
-needs no login for the former. The gateway is stock nginx plus a mounted config,
-so no image is published for it.
+Images are published to `devloom0/nexusiam-{server,console,docs}` on Docker Hub as
+public repositories, so `docker compose pull` needs no login. The gateway is stock
+nginx plus a mounted config, so no image is published for it.
 
 The gateway binds to `127.0.0.1:9080` by default — put a TLS-terminating proxy in
 front, or set `HTTP_BIND=0.0.0.0`. Open <http://localhost:9080> and sign in as

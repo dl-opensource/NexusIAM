@@ -34,7 +34,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deplo
 | `--version <ver>` | `1.0.0` | 部署版本，对应 git 标签与镜像标签 |
 | `--dir <path>` | `/opt/nexusiam` | 安装目录 |
 | `--base-url <url>` | 交互询问 | 对外访问地址，决定 issuer、回调与邮件链接 |
-| `--registry <repo>` | `ghcr.io/dl-opensource` | 镜像仓库前缀，例如 `devloom0` 走 Docker Hub |
+| `--registry <repo>` | `devloom0` | 镜像仓库前缀；自建或云厂商仓库时带主机名 |
 | `--with-docs` | 关 | 额外启动本地文档站容器 |
 | `--bind-public` | 关 | 网关绑定 `0.0.0.0`，需自行处理 TLS |
 | `--external-db` | 关 | 不启动 MySQL 与 Redis，改用外部实例 |

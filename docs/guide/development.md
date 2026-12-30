@@ -103,29 +103,36 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-同一批镜像推送到两个仓库，组件名保持一致，因此部署侧只需改一个前缀：
+发布目标只有一个仓库，组件名为 `nexusiam-<组件>`：
 
 | 仓库 | 地址 | 凭据 |
 | --- | --- | --- |
-| GHCR | `ghcr.io/dl-opensource/nexusiam-{server,console,docs}` | 内置 `GITHUB_TOKEN`，无需配置 |
-| Docker Hub | `devloom0/nexusiam-{server,console,docs}` | 需要两条仓库 Secrets |
+| Docker Hub | `devloom0/nexusiam-{server,console,docs}` | 两条仓库 Secrets |
 
 ### 首次发布前的准备
 
-1. 仓库 Settings → Secrets and variables → Actions → 新增
-   `DOCKERHUB_USERNAME`（命名空间，如 `devloom0`）与 `DOCKERHUB_TOKEN`
-   （Docker Hub 账户 Security 页生成的 Access Token，权限 Read & Write）。
-   未配置时流水线只推 GHCR，不会失败。
-2. 若希望用产品名而不是个人用户名作为命名空间，在 Docker Hub 创建一个
-   Organization，然后把工作流的 `DOCKERHUB_REPO` 改成组织名。
+仓库 Settings → Secrets and variables → Actions → 新增两条：
 
-### 一个会踩到的坑
+| Secret | 取值 |
+| --- | --- |
+| `DOCKERHUB_USERNAME` | 发布账号或组织名，当前为 `devloom0` |
+| `DOCKERHUB_TOKEN` | Docker Hub 账户 Security 页生成的 Access Token，权限 Read & Write |
 
-**GHCR 首次推送后包默认是私有的**，匿名 `docker pull` 会返回 `denied`。
-需要在 GitHub → Packages → 进入对应包 → Package settings → Change visibility → Public。
+缺少任一条时流水线在 prepare 阶段直接失败并给出提示，不会静默跳过推送。
+不要用账号密码代替 Access Token：泄露后无法单独吊销，且账号开启 2FA 后密码不可用。
 
-工作流末尾的 `verify` 任务用匿名 `docker manifest inspect` 检查可拉取性，
-这一步失败通常就是这个原因，而不是镜像没构建成功。
+若希望用产品名而不是个人用户名作为命名空间，在 Docker Hub 创建一个 Organization，
+然后把工作流的 `DOCKERHUB_REPO`、`deploy/.env.example` 与 `deploy/install.sh`
+的默认前缀一起改掉，三处保持一致。
+
+### 发布后必须确认的一件事
+
+推送成功不等于公开可拉。Docker Hub 仓库若被建成 private，`docker pull` 返回
+`unauthorized`，而构建日志一切正常。
+
+工作流末尾的 `verify` 任务查的是 Docker Hub 的公开元数据接口
+（`hub.docker.com/v2/repositories/<ns>/<repo>/tags/<ver>` 返回 200 即匿名可见）。
+这一步失败而三个 build 都成功时，去 Docker Hub 仓库页面确认可见性，不要重跑构建。
 
 ### 版本标签规则
 
