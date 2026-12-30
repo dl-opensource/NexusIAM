@@ -792,6 +792,7 @@ img {
 
 .img-frame img {
   width: 100%;
+  height: auto;
 }
 
 .prose figcaption {
@@ -1026,8 +1027,14 @@ img {
   background: var(--bg-elevated);
 }
 
+/*
+ * height:auto 是必须的：产物 <img> 带 width/height 属性用于占位，
+ * 而这里只覆盖 width 的话，height 属性仍会生效，
+ * 图片被按容器宽 × 属性高强行拉伸，界面截图当场失形。
+ */
 .hero-figure img {
   width: 100%;
+  height: auto;
 }
 
 .home-section {
@@ -1143,6 +1150,7 @@ img {
 
 .shot img {
   width: 100%;
+  height: auto;
   border-bottom: 1px solid var(--line);
 }
 

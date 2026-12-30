@@ -99,6 +99,7 @@ export const NAV: NavGroup[] = [
     key: 'deploy',
     title: '部署与运维',
     items: [
+      { path: 'deploy/install-script', title: '脚本部署' },
       { path: 'deploy/compose', title: 'Docker Compose 部署' },
       { path: 'deploy/kubernetes', title: 'Kubernetes 部署' },
       { path: 'deploy/configuration', title: '配置项参考' },

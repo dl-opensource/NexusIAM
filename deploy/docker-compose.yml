@@ -2,7 +2,15 @@ name: nexusiam
 
 # 生产栈：MySQL + Redis + 后端 + 控制台 + 文档站 + Nginx 网关。
 #
-#   起生产          docker compose -f docker-compose.yml up -d
+#   起生产（源码构建） docker compose -f docker-compose.yml up -d --build
+#   起生产（拉取镜像） docker compose pull && docker compose up -d
+#   附带本地文档站     docker compose --profile docs up -d
+#
+# 推荐用 deploy/install.sh 完成首次安装：它会生成主密钥与管理员口令、拉取镜像并等待健康。
+#
+# 镜像地址由 .env 的 SERVER_IMAGE / CONSOLE_IMAGE / DOCS_IMAGE 决定，默认指向 Docker Hub
+# 的官方发布；三个服务都带 build 段，本地构建与直接拉取用同一份文件。
+# 网关是原生 nginx 镜像加挂载配置，不需要单独发布。
 #
 # 用外部 MySQL / Redis 时再叠一份 -f docker-compose-external-db.yml（见该文件）。
 # 仅起基础设施用于本地开发： docker compose -f docker-compose-infra.yml up -d
@@ -242,7 +250,10 @@ services:
       start_period: 10s
     networks: [nexusiam]
 
+  # 文档站默认不启动：对外部署读公共文档站，本地文档容器只在需要离线文档时启用
+  # （docker compose --profile docs up -d，或安装脚本加 --with-docs）。
   docs:
+    profiles: ["docs"]
     image: ${DOCS_IMAGE:-nexusiam/docs:1.0.0}
     build:
       # 上下文是仓库根：文档正文在 docs/，构建期以 ?raw 读入产物，
@@ -259,9 +270,9 @@ services:
       # /docs/ 的 location），所以对外只靠下面那条 ${DOCS_PORT} 映射。
       - "8080"
     ports:
-      # 刻意不绑回环：文档站的内容本身就是公开的（控制台里的帮助链接与对外文档都指向它），
-      # 需要能被直接访问。nexusiam.conf 里没有 /docs/ 的转发，所以这里就是它唯一的入口。
-      - "${DOCS_PORT:-9082}:8080"
+      # 文档站内容本身是公开的，默认绑所有网卡：nexusiam.conf 里没有 /docs/ 的转发，
+      # 这个端口就是它唯一的入口。只走内网或前置反代时把 DOCS_BIND 设为 127.0.0.1。
+      - "${DOCS_BIND:-0.0.0.0}:${DOCS_PORT:-9082}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/index.html"]
       interval: 15s
@@ -282,10 +293,12 @@ services:
       - server
       - console
     ports:
-      # 仅绑定回环：宿主机的前置 nginx 在 443 终止 TLS 后反代至 127.0.0.1:${HTTP_PORT}。
-      # 容器内不启用 HTTPS，443 无监听（nexusiam.conf 的 TLS server 块为注释状态），
-      # 故不映射该端口，避免产生连接被拒的无效映射。
-      - "127.0.0.1:${HTTP_PORT:-9080}:80"
+      # 默认只绑回环：宿主机的前置 nginx 在 443 终止 TLS 后反代至 127.0.0.1:${HTTP_PORT}。
+      # 需要直接对外提供服务时把 HTTP_BIND 设为 0.0.0.0，此时 TLS 要么由云负载均衡
+      # 终结，要么改由本容器终结（启用 nexusiam.conf 里注释的 443 server 块并挂载证书），
+      # 明文暴露到公网会让会话 Cookie 与凭据走未加密通道。
+      # 容器内默认不启用 HTTPS，443 无监听，故不映射该端口，避免产生连接被拒的无效映射。
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-9080}:80"
     volumes:
       - ./nginx/nexusiam.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/proxy-common.inc:/etc/nginx/conf.d/proxy-common.inc:ro

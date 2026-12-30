@@ -1,0 +1,179 @@
+name: release
+
+# 发布官方镜像。
+#
+# 触发方式：推送形如 v1.0.0 的标签，或手动运行 workflow 填版本号。
+#
+# 两个目标仓库：
+#   ghcr.io/dl-opensource/nexusiam-{server,console,docs}
+#     用内置 GITHUB_TOKEN 推送，不需要任何额外配置，合并即可用。
+#   docker.io/nexusiam/nexusiam-{server,console,docs}
+#     需要仓库 Secrets：DOCKERHUB_USERNAME 与 DOCKERHUB_TOKEN。
+#     未配置时本流水线只推 GHCR 而不失败（见 probe 任务）。
+#
+# 两边仓库名保持一致（nexusiam-<组件>），因此部署侧只需要改一个前缀变量。
+#
+# 为什么在 CI 里构建而不是本地 docker push：
+#   推送需要直连目标 registry 的认证域名，国内网络普遍不通或超时；加速器与镜像代理
+#   只作用于拉取，帮不上推送。GitHub 托管 runner 在境外，链路正常，本地无 Docker 也能发版。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '镜像版本标签，不带前缀 v'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GHCR_REPO: ghcr.io/dl-opensource
+  DOCKERHUB_REPO: nexusiam
+
+jobs:
+  # Secrets 未配置时不要让整条流水线红掉：先探测，缺失就只推 GHCR。
+  probe:
+    runs-on: ubuntu-latest
+    outputs:
+      dockerhub: ${{ steps.check.outputs.dockerhub }}
+    steps:
+      - name: 检查 Docker Hub 凭据
+        id: check
+        env:
+          USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$USER" ] && [ -n "$TOKEN" ]; then
+            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+            echo "检测到 Docker Hub 凭据，将同时推送两处"
+          else
+            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN，本次只推送 GHCR。"
+          fi
+
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      is_latest: ${{ steps.ver.outputs.is_latest }}
+    steps:
+      - name: 解析版本号
+        id: ver
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          GIT_REF: ${{ github.ref_name }}
+        run: |
+          if [ -n "${INPUT_VERSION}" ]; then
+            version="${INPUT_VERSION}"
+          else
+            version="${GIT_REF#v}"
+          fi
+          case "${version}" in
+            *[!0-9.]*) echo "版本号格式不合法：${version}" >&2; exit 1 ;;
+          esac
+          # 预发布版本不打 latest，避免按 latest 拉到测试构建。
+          case "${version}" in
+            *-*) is_latest=false ;;
+            *) is_latest=true ;;
+          esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "is_latest=${is_latest}" >> "$GITHUB_OUTPUT"
+          echo "将发布 ${version}（latest=${is_latest}）"
+
+  build:
+    needs: [prepare, probe]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: server
+            context: server
+            dockerfile: server/Dockerfile
+          - component: console
+            context: console
+            dockerfile: console/Dockerfile
+          # 文档站的构建上下文必须是仓库根：正文在 docs/，由 vite 在构建期读入。
+          - component: docs
+            context: .
+            dockerfile: docs-site/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 设置 QEMU 跨架构模拟
+        uses: docker/setup-qemu-action@v3
+
+      - name: 设置 BuildKit
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 登录 Docker Hub
+        if: needs.probe.outputs.dockerhub == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: docker.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: 生成 GHCR 标签
+        id: meta-ghcr
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.GHCR_REPO }}/nexusiam-${{ matrix.component }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }}
+            ${{ needs.prepare.outputs.is_latest == 'true' && 'type=raw,value=latest' || '' }}
+
+      - name: 生成 Docker Hub 标签
+        if: needs.probe.outputs.dockerhub == 'true'
+        id: meta-dh
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKERHUB_REPO }}/nexusiam-${{ matrix.component }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.version }}
+            ${{ needs.prepare.outputs.is_latest == 'true' && 'type=raw,value=latest' || '' }}
+
+      - name: 构建并推送
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.meta-ghcr.outputs.tags }}
+            ${{ steps.meta-dh.outputs.tags }}
+          labels: ${{ steps.meta-ghcr.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  verify:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: 确认 GHCR 镜像可被匿名拉取
+        run: |
+          set -euo pipefail
+          v="${{ needs.prepare.outputs.version }}"
+          for c in server console docs; do
+            docker manifest inspect "ghcr.io/dl-opensource/nexusiam-${c}:${v}" > /dev/null \
+              && echo "OK  nexusiam-${c}:${v}" \
+              || { echo "FAIL nexusiam-${c}:${v}"; exit 1; }
+          done

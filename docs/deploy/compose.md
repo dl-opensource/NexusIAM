@@ -4,9 +4,30 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `deploy/docker-compose.yml` | 完整栈：MySQL、Redis、server、console、docs、gateway |
+| `deploy/docker-compose.yml` | 完整栈：MySQL、Redis、server、console、gateway，以及可选的 docs |
 | `deploy/docker-compose-infra.yml` | 只起 MySQL 与 Redis，供本地开发连 |
 | `deploy/docker-compose-external-db.yml` | 覆盖层，让完整栈改用外部数据库 |
+
+首次部署推荐用[安装脚本](../deploy/install-script.md)，它会代做主密钥生成、口令生成与地址对齐。本页说明底层文件与取值。
+
+## 镜像来源
+
+三个应用镜像默认指向 GHCR，匿名即可拉取，不需要本地构建：
+
+```text
+ghcr.io/dl-opensource/nexusiam-server:1.0.0
+ghcr.io/dl-opensource/nexusiam-console:1.0.0
+ghcr.io/dl-opensource/nexusiam-docs:1.0.0      # 仅启用 docs profile 时
+```
+
+同一批镜像也发布到 Docker Hub（`nexusiam/nexusiam-*`），改 `.env` 的 `SERVER_IMAGE` / `CONSOLE_IMAGE` / `DOCS_IMAGE` 前缀即可切换。网关用原生 `nginx:1.27-alpine` 加挂载配置，不发布镜像。
+
+```bash
+docker compose pull            # 拉官方镜像
+docker compose up -d           # 镜像已存在，不会触发构建
+```
+
+改成本地构建时用 `up -d --build`。此时 compose 的 build 上下文指向仓库内的 `server/`、`console/` 与根目录，必须在源码树里执行。
 
 ## 完整栈
 
@@ -18,12 +39,16 @@ docker compose -f docker-compose.yml up -d --build
 
 ### 端口与暴露范围
 
-| 服务 | 宿主端口 | 绑定 |
-| --- | --- | --- |
-| gateway | `HTTP_PORT`（9080） | **仅 127.0.0.1** |
-| server | `SERVER_PORT`（9081） | **仅 127.0.0.1** |
-| docs | `DOCS_PORT`（9082） | 不绑回环，可对外直连 |
-| mysql / redis | 不发布 | 仅容器网络内可达 |
+| 服务 | 宿主端口 | 绑定 | 可配项 |
+| --- | --- | --- | --- |
+| gateway | `HTTP_PORT`（9080） | 默认 `127.0.0.1` | `HTTP_BIND` |
+| server | `SERVER_PORT`（9081） | 固定 `127.0.0.1` | 无（刻意不提供） |
+| docs | `DOCS_PORT`（9082） | 默认所有网卡 | `DOCS_BIND` |
+| mysql / redis | 不发布 | 仅容器网络内可达 | 无 |
+
+`HTTP_BIND=0.0.0.0` 让网关直接对外，此时 TLS 必须由云负载均衡终结，或启用 `nginx/nexusiam.conf` 里注释的 443 server 块并挂载证书。默认保持回环，是因为多数生产形态在前置层终结 TLS；明文直接暴露会让会话 Cookie 与登录凭据走未加密通道。
+
+server 端口不提供绑定开关：后端直连发布会让网关 `/actuator/` 的源地址白名单形同虚设。
 
 server 直连端口绑回环的原因：网关对 `/actuator/` 按来源 IP 限制内网，若后端直接发布到所有网卡，调用方就能绕过这层限制。
 
@@ -41,6 +66,13 @@ server 直连端口绑回环的原因：网关对 `/actuator/` 按来源 IP 限�
 ### 依赖与健康检查
 
 `server` 硬依赖 MySQL 与 Redis 达到健康状态；网关只依赖 `server` 与 `console`（它的 upstream 里没有 docs，纳入依赖只会拉长启动等待）。
+
+文档站带 `profiles: ["docs"]`，默认不参与 `up`。需要本地离线文档时显式启用：
+
+```bash
+docker compose --profile docs pull
+docker compose --profile docs up -d
+```
 
 server 的健康检查用 `bash` 而不是 `sh`（镜像内 dash 不支持 `/dev/tcp`），并判定 HTTP 状态行而不是搜索 `"UP"`——整体不健康时各组件仍会各自报告 UP。
 

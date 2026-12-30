@@ -197,7 +197,7 @@ repo never diverge.
 | [品牌与门户 / Branding](docs/brand/theming.md) | Theme presets, custom themes, login page variants, user portal |
 | [协议与接入 / Protocols](docs/protocols/oidc.md) | OIDC, SAML, CAS, SCIM, federation, provisioning, bridges |
 | [开发者 / Developers](docs/dev/open-api.md) | Open API, service accounts and agents, forward auth, Java SDK |
-| [部署与运维 / Operations](docs/deploy/compose.md) | Compose, Kubernetes, configuration, TLS, backup, troubleshooting |
+| [部署与运维 / Operations](docs/deploy/install-script.md) | Installer script, Compose, Kubernetes, configuration, TLS, backup, troubleshooting |
 | [安全与合规 / Security](docs/security/model.md) | Security model, audit chain, hardening checklist |
 
 ![Documentation site](docs/img/docs-site.png)
@@ -206,14 +206,38 @@ repo never diverge.
 
 ## Quick start
 
+**One command.** The installer generates a master key and an admin password,
+pulls the published images, starts the stack and waits for the gateway.
+
+```bash
+curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+bash install.sh --base-url http://localhost:9080
+```
+
+Flags worth knowing: `--external-db` (existing MySQL/Redis), `--bind-public`
+(no front proxy), `--with-docs` (local documentation container),
+`--registry <repo>` (mirror or self-hosted registry), `--build` (build from
+source when images are unreachable). Details in the
+[deployment guide](https://doc.nxi.devloom.cn/#/deploy/install-script).
+
+**From source.** The same stack, built locally:
+
 ```bash
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
+cp .env.example .env
 docker compose -f docker-compose.yml up -d --build
 ```
 
-The gateway binds to `127.0.0.1:9080`. Open <http://localhost:9080> and sign in
-with `admin` / `Nexusiam@2026`.
+Images are published to `ghcr.io/dl-opensource/nexusiam-{server,console,docs}`
+and `nexusiam/nexusiam-{server,console,docs}` on Docker Hub; `docker compose pull`
+needs no login for the former. The gateway is stock nginx plus a mounted config,
+so no image is published for it.
+
+The gateway binds to `127.0.0.1:9080` by default — put a TLS-terminating proxy in
+front, or set `HTTP_BIND=0.0.0.0`. Open <http://localhost:9080> and sign in as
+`admin`; with the source path the password is `Nexusiam@2026`, with the installer
+it is written to `.bootstrap-admin-password`.
 
 > [!CAUTION]
 > That password is a published default. The account is flagged for a forced

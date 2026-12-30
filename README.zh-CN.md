@@ -182,7 +182,7 @@ sequenceDiagram
 | [品牌与门户](docs/brand/theming.md) | 主题预设、自建主题、登录页变体、用户门户 |
 | [协议与接入](docs/protocols/oidc.md) | OIDC、SAML、CAS、SCIM、联邦、同步与协议转换 |
 | [开发者](docs/dev/open-api.md) | 开放 API、服务账号与 Agent、Forward Auth、Java SDK |
-| [部署与运维](docs/deploy/compose.md) | Compose、Kubernetes、配置项、TLS、备份与排查 |
+| [部署与运维](docs/deploy/install-script.md) | 安装脚本、Compose、Kubernetes、配置项、TLS、备份与排查 |
 | [安全与合规](docs/security/model.md) | 安全模型、审计链与取证、生产加固清单 |
 
 ![文档站](docs/img/docs-site.png)
@@ -191,14 +191,34 @@ sequenceDiagram
 
 ## 快速开始
 
+**一条命令。** 安装脚本生成主密钥与管理员口令、拉取官方镜像、启动服务并等待网关就绪。
+
+```bash
+curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+bash install.sh --base-url http://localhost:9080
+```
+
+常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-public`（无前置反代）、
+`--with-docs`（附带本地文档站）、`--registry <repo>`（指向自建或云厂商仓库）、
+`--build`（镜像拉不动时改为源码构建）。完整说明见
+[脚本部署](https://doc.nxi.devloom.cn/#/deploy/install-script)。
+
+**源码部署。** 同样的栈，本地构建：
+
 ```bash
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
+cp .env.example .env
 docker compose -f docker-compose.yml up -d --build
 ```
 
-网关绑定 `127.0.0.1:9080`。打开 <http://localhost:9080>，使用
-`admin` / `Nexusiam@2026` 登录。
+镜像发布于 `ghcr.io/dl-opensource/nexusiam-{server,console,docs}` 与 Docker Hub 的
+`nexusiam/nexusiam-{server,console,docs}`；前者匿名即可 `docker compose pull`。
+网关用原生 nginx 加挂载配置，不单独发布镜像。
+
+网关默认绑定 `127.0.0.1:9080`——在其前置一层终结 TLS 的反向代理，或把 `HTTP_BIND`
+设为 `0.0.0.0`。打开 <http://localhost:9080> 以 `admin` 登录；源码部署的口令是
+`Nexusiam@2026`，安装脚本生成的口令写入 `.bootstrap-admin-password`。
 
 > [!CAUTION]
 > 该口令是仓库中公开的默认值。账号带有强制改密标记，首次登录必须更换口令后才能

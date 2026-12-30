@@ -1,6 +1,17 @@
 # 反向代理与 TLS
 
-容器栈不处理 TLS：网关仅监听回环的 80，证书与 443 由宿主机或负载均衡终结。
+默认形态下容器栈不处理 TLS：网关仅监听回环的 80，证书与 443 由宿主机或负载均衡终结。
+
+## 两种暴露方式
+
+| 方式 | 配置 | 适用 |
+| --- | --- | --- |
+| 前置反代（默认） | `HTTP_BIND=127.0.0.1` | 宿主机已有 nginx 或负载均衡，TLS 在那一层终结 |
+| 网关直接对外 | `HTTP_BIND=0.0.0.0` | 没有前置层，或由云负载均衡终结 HTTPS 后回源 |
+
+选后者必须解决 TLS：启用 `deploy/nginx/nexusiam.conf` 中注释的 443 server 块并把证书放进 `deploy/nginx/certs/`，同时额外映射 443 端口；或让云负载均衡终结 HTTPS。明文直接暴露公网会让会话 Cookie 与登录凭据走未加密通道，`WEBAUTHN_RP_ID` 与通行密钥在 http 源上也不可用。
+
+安装脚本对应 `--bind-public`。
 
 ## 拓扑
 
@@ -67,7 +78,7 @@ server {
 
 ## 文档站域名
 
-文档站是独立容器，网关不反代它。以 `doc.nxi.devloom.cn` 为例：
+文档站是独立容器，默认不启动（compose profile `docs`），网关也不反代它。启用后以 `doc.nxi.devloom.cn` 为例：
 
 ```nginx
 server {

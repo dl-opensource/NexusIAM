@@ -67,7 +67,8 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [Docker Compose 部署](deploy/compose.md) | 拓扑、端口、卷、健康检查、外部数据库 |
+| [脚本部署](deploy/install-script.md) | 一条命令完成安装：参数、环境文件、外部数据库、域名与反代 |
+| [Docker Compose 部署](deploy/compose.md) | 拓扑、镜像来源、端口与绑定、卷、健康检查 |
 | [Kubernetes 部署](deploy/kubernetes.md) | 清单划分、探针、多副本主密钥、指标抓取 |
 | [配置项参考](deploy/configuration.md) | 分组、必改项、未透传变量、重启边界 |
 | [反向代理与 TLS](deploy/reverse-proxy.md) | 头传递、路由、租户域名、文档站域名 |

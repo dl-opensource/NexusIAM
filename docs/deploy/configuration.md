@@ -2,6 +2,35 @@
 
 配置来源有三层，优先级从高到低：环境变量、`SPRING_APPLICATION_JSON`、`application.yml` 内的默认值。生产 profile 只覆盖少数几项。
 
+## 环境变量文件
+
+`.env` 与 `docker-compose.yml` 同目录，由 compose 在启动时读取做变量插值。三种获取方式：
+
+| 方式 | 做法 |
+| --- | --- |
+| 安装脚本生成 | `bash install.sh --base-url ...`，随机主密钥与口令，文件权限 600 |
+| 下载模板手工编辑 | `curl -fsSL -o .env https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/.env.example` |
+| 源码复制 | `cp deploy/.env.example deploy/.env` |
+
+改动后需要重启容器才生效：
+
+```bash
+docker compose up -d --force-recreate server
+```
+
+`.env` 含真实凭据，仓库的 `.gitignore` 已排除 `deploy/.env`：不要提交，也不要放进构建上下文。
+
+## 最小配置集
+
+只把服务跑起来需要确定四项，其余保持默认即可：
+
+| 项 | 取值 |
+| --- | --- |
+| `NEXUSIAM_BASE_URL` | 用户浏览器里实际看到的地址 |
+| `NEXUSIAM_MASTER_KEY` | 随机 32 字节十六进制串，必须异地备份 |
+| `MYSQL_ROOT_PASSWORD` 或 `SPRING_DATASOURCE_PASSWORD` | 随机口令 |
+| `HTTP_BIND` | 有前置反代保持 `127.0.0.1`；直接对外改 `0.0.0.0` 并解决 TLS |
+
 ## 分组速览
 
 `deploy/.env.example` 按九节组织：
