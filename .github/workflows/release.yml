@@ -2,7 +2,8 @@ name: release
 
 # 发布官方镜像到 Docker Hub。
 #
-# 触发方式：推送形如 v1.0.0 的标签，或手动运行 workflow 填版本号。
+# 触发方式：推送形如 v1.0.1 的标签 —— 发布镜像并开一条 GitHub Release；
+# 或手动运行 workflow 填版本号 —— 只重建镜像，用于镜像被误删或中途中断。
 #
 # 发布目标只有一个：
 #   docker.io/devloom0/nexusiam-{server,console,docs}
@@ -26,7 +27,7 @@ on:
       version:
         description: '镜像版本标签，不带前缀 v'
         required: true
-        default: '1.0.0'
+        default: '1.0.1'
 
 permissions:
   contents: read
@@ -67,8 +68,11 @@ jobs:
           else
             version="${GIT_REF#v}"
           fi
+          [ -n "${version}" ] || { echo "版本号为空" >&2; exit 1; }
+          # 允许预发布的连字符，否则下面「预发布不打 latest」这条分支永远走不到。
+          # 字符集收紧到数字、字母、点与连字符：这个值会进镜像标签，不能带斜杠或空白。
           case "${version}" in
-            *[!0-9.]*) echo "版本号格式不合法：${version}" >&2; exit 1 ;;
+            *[!0-9A-Za-z.-]*) echo "版本号格式不合法：${version}" >&2; exit 1 ;;
           esac
           # 预发布版本不打 latest，避免按 latest 拉到测试构建。
           case "${version}" in
@@ -134,7 +138,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
   verify:
-    needs: prepare
+    # 必须等 build：镜像是 build 任务推上去的，早一步查询就会 404。
+    needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
       # 走 Docker Hub 的公开元数据接口：返回 200 即代表匿名可见可拉取。
@@ -156,3 +161,42 @@ jobs:
           done
         env:
           DOCKERHUB_REPO: ${{ env.DOCKERHUB_REPO }}
+
+  release:
+    # 开一条 GitHub Release。install.sh 判断「最近一次发布」时先查 /releases/latest，
+    # 它会排除草稿与预发布，比按提交时间倒序的标签列表更可靠；没有 Release 时才退回标签列表。
+    # 只在推送标签时执行：workflow_dispatch 是镜像重建通道，不代表一次新版本。
+    needs: [prepare, build, verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 创建 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "Release ${tag} 已存在，跳过创建"
+            exit 0
+          fi
+          # 发布说明取 CHANGELOG 的对应小节；整节都是空白时交给 GitHub 自动生成。
+          notes="$(awk -v head="## [${VERSION}]" 'index($0, head) == 1 { f = 1; next }
+                    f && /^## \[/ { exit } f' CHANGELOG.md)"
+          if [ -z "$(printf '%s' "${notes}" | tr -d '[:space:]')" ]; then
+            notes=""
+          fi
+          args=(create "${tag}" --title "${tag}" --target "${GITHUB_SHA}")
+          case "${VERSION}" in
+            *-*) args+=(--prerelease) ;;
+          esac
+          if [ -n "${notes}" ]; then
+            gh release create "${args[@]}" --notes "${notes}"
+          else
+            gh release create "${args[@]}" --generate-notes
+          fi

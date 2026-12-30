@@ -4,13 +4,13 @@
 
 ## 获取与执行
 
-脚本从仓库的原始地址下载，只取文件、不执行任何远程代码之外的特权操作。
+脚本只取文件，不执行任何远程代码之外的特权操作，且**不需要预先知道版本号**。
 
 **先审阅再执行**（推荐）：
 
 ```bash
 curl -fsSL -o install.sh \
-  https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+  https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/install.sh
 less install.sh
 bash install.sh --base-url https://iam.example.com
 ```
@@ -18,20 +18,22 @@ bash install.sh --base-url https://iam.example.com
 **直接管道执行**：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh \
+curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/install.sh \
   | bash -s -- --base-url https://iam.example.com
 ```
 
 管道写法省略了审阅环节，且下载地址被中间网络设备替换时不会有任何提示。生产环境请优先使用上面那种先落盘的方式。
 
 > [!NOTE]
-> 地址里的 `v1.0.0` 是 git 标签。改用 `main` 会取到未发布版本的文件，与镜像标签不一定匹配。
+> 上面的地址固定在 `main`，取到的只是编排逻辑本身。镜像与配置文件另有来源：脚本会先解析最近一次发布（查询 GitHub Releases 的 latest，退回时取仓库标签列表的首项），再从**那个标签**下载 `docker-compose.yml` 与 `.env.example`，镜像标签用 `latest`。因此一次安装拿到的三份产物始终同源于同一次发布，全程无需填写版本。
+>
+> 解析失败（`api.github.com` 不可达或仓库尚未发布过）时部署文件退回 `main` 并输出告警，此时镜像与文件的同源性不再有保障——这是脚本唯一会改变行为的异常分支。
 
 ## 参数
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `--version <ver>` | `1.0.0` | 部署版本，对应 git 标签与镜像标签 |
+| `--version <ver>` | 不填，跟随最新发布 | 同时锁定镜像标签与部署文件的来源标签 |
 | `--dir <path>` | `/opt/nexusiam` | 安装目录 |
 | `--base-url <url>` | 交互询问 | 对外访问地址，决定 issuer、回调与邮件链接 |
 | `--registry <repo>` | `devloom0` | 镜像仓库前缀；自建或云厂商仓库时带主机名 |
@@ -61,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deplo
 | 方式 | 命令 | 适用 |
 | --- | --- | --- |
 | 脚本生成 | 默认行为 | 首次部署 |
-| 手工下载模板 | `curl -fsSL -o .env https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/.env.example` | 想完全掌控每一项取值 |
+| 手工下载模板 | `curl -fsSL -o .env https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/.env.example` | 想完全掌控每一项取值 |
 | 源码目录复制 | `cp deploy/.env.example deploy/.env` | 从源码部署 |
 
 模板文件本身在仓库里可读，每一项都有注释说明取值范围与不改的后果。
@@ -80,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deplo
 | `WEBAUTHN_RP_ID` | `<base-url>` 的主机名 |
 | `SPRING_PROFILES_ACTIVE` | `prod` |
 | `SESSION_COOKIE_SECURE` | `--base-url` 为 https 时置 `true` |
-| `SERVER_IMAGE` 等三项 | `<registry>/nexusiam-<组件>:<version>` |
+| `SERVER_IMAGE` 等三项 | `<registry>/nexusiam-<组件>:<tag>`，未指定 `--version` 时为 `latest` |
 
 生成的 `.env` 权限为 `600`。管理员口令同时写入同目录下的 `.bootstrap-admin-password`，同样 `600`。
 
@@ -229,13 +231,33 @@ bash install.sh --base-url https://iam.example.com --bind-public
 
 ## 升级
 
+默认形态下升级就是重跑一次安装命令，不需要填写版本号：
+
 ```bash
 cd /opt/nexusiam
 cp .env .env.bak
-bash install.sh --version 1.1.0 --base-url https://iam.example.com
+bash install.sh --base-url https://iam.example.com
 ```
 
-已存在的 `.env` 会被沿用（不覆盖口令与主密钥），镜像标签与 compose 文件更新到新版本。数据库结构随进程启动自动增量对齐。
+脚本重新解析最近一次发布：部署文件按新标签下载，`docker compose pull` 取回新的 `latest` 镜像，`up -d` 只重建镜像或配置发生变化的容器。已存在的 `.env` 原样沿用，主密钥与口令不动。数据库结构随进程启动自动增量对齐。
+
+只想换镜像、不动部署文件时用底层命令：
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+`latest` 只在 `pull` 那一刻生效。本地已有同名标签时，单独执行 `up -d` 不会重新解析远端，表现为「升级了但版本没变」——升级必须带上 `pull`。
+
+### 生产环境建议固定标签
+
+`latest` 没有回退点：滚动出问题时无从指回上一版，只能依赖备份。长期运行的实例建议把三个镜像标签固定在具体版本上，此后每次升级都显式带上版本号：
+
+```bash
+bash install.sh --version 1.0.1 --base-url https://iam.example.com
+```
+
+`--version` 同时改两处：镜像标签变为 `:1.0.1`，部署文件也从 `v1.0.1` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
 
 升级前的核对项见[备份、升级与回滚](../deploy/backup-upgrade.md)。
 
@@ -256,6 +278,7 @@ docker compose down -v           # 停止并删除数据卷，不可恢复
 | `docker 无法连接守护进程` | 服务未启动，或当前用户不在 `docker` 组 |
 | 提示需要 Compose v2.24 | 使用 `--external-db` 时的版本要求，升级 Docker Engine |
 | 下载失败 | 原始地址不可达。改用源码方式：`git clone` 后执行 `bash deploy/install.sh --build` |
+| 告警「解析不到最新发布标签」 | `api.github.com` 不可达或仓库尚未发布过。加 `--version <ver>` 显式指定 |
 | 网关 5 分钟未就绪 | `docker logs nexusiam-server` 看播种是否失败。数据库权限不足或连接串错误最常见 |
 | 登录成功又回到登录页 | 前置层未传 `X-Forwarded-Proto`，或 `SESSION_COOKIE_SECURE` 与实际协议不符 |
 | 拉取镜像超时 | 用 `--registry` 指向可达的仓库前缀，或用 `--build` 本地构建 |

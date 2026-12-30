@@ -9,7 +9,9 @@ name: nexusiam
 # 推荐用 deploy/install.sh 完成首次安装：它会生成主密钥与管理员口令、拉取镜像并等待健康。
 #
 # 镜像地址由 .env 的 SERVER_IMAGE / CONSOLE_IMAGE / DOCS_IMAGE 决定，默认指向 Docker Hub
-# 的官方发布（公开仓库，匿名可拉）；三个服务都带 build 段，本地构建与直接拉取用同一份文件。
+# 的官方发布（公开仓库，匿名可拉），标签 latest；三个服务都带 build 段，
+# 本地构建与直接拉取用同一份文件。升级用 docker compose pull && docker compose up -d，
+# 只 up 不会重新解析 latest。
 # 网关是原生 nginx 镜像加挂载配置，不需要单独发布。
 #
 # 用外部 MySQL / Redis 时再叠一份 -f docker-compose-external-db.yml（见该文件）。
@@ -69,7 +71,7 @@ services:
     networks: [nexusiam]
 
   server:
-    image: ${SERVER_IMAGE:-nexusiam/server:1.0.0}
+    image: ${SERVER_IMAGE:-devloom0/nexusiam-server:latest}
     build:
       context: ../server
       dockerfile: Dockerfile
@@ -225,11 +227,11 @@ services:
   # 为什么不用改网关：nexusiam.conf 的 console upstream 认的是**服务名** console（容器名
   # nexusiam-console），与镜像标签无关。为什么要成对改：只改 CONSOLE_IMAGE 会得到
   # 「标签与内容不符」的产物；只改 CONSOLE_CONTEXT 则构建出来的镜像仍沿用
-  # nexusiam/console:1.0.0 这个默认标签，缓存与回滚都会指错东西，
+  # devloom0/nexusiam-console:latest 这个默认标签，缓存与回滚都会指错东西，
   # 离线导入镜像时更是直接把另一份覆盖上去。两个变量各自独立插值，compose 不自动对齐。
   # 改完要重建并重新创建容器：docker compose up -d --build console
   console:
-    image: ${CONSOLE_IMAGE:-nexusiam/console:1.0.0}
+    image: ${CONSOLE_IMAGE:-devloom0/nexusiam-console:latest}
     build:
       context: ${CONSOLE_CONTEXT:-../console}
       dockerfile: Dockerfile
@@ -254,7 +256,7 @@ services:
   # （docker compose --profile docs up -d，或安装脚本加 --with-docs）。
   docs:
     profiles: ["docs"]
-    image: ${DOCS_IMAGE:-nexusiam/docs:1.0.0}
+    image: ${DOCS_IMAGE:-devloom0/nexusiam-docs:latest}
     build:
       # 上下文是仓库根：文档正文在 docs/，构建期以 ?raw 读入产物，
       # 根级 .dockerignore 保证只有 docs/ 与 docs-site/ 进入上下文

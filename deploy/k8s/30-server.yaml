@@ -20,7 +20,7 @@ metadata:
   namespace: nexusiam
   labels:
     app.kubernetes.io/component: server
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
 spec:
   # 会话存于 Redis，可水平扩展。
   # 但多副本必须显式配置相同的 NEXUSIAM_MASTER_KEY：
@@ -39,7 +39,7 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/component: server
-        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/version: "1.0.1"
       annotations:
         # 保持关闭：/actuator/prometheus 端点已存在（项目打包了 micrometer-registry-prometheus），
         # 但它落在 ApiAccessRules 的「/actuator/** 需机器凭证」规则下，而 Pod 注解无法表达鉴权，
@@ -66,7 +66,10 @@ spec:
       terminationGracePeriodSeconds: 45
       containers:
         - name: server
-          image: nexusiam/server:1.0.0
+          # 刻意固定数字标签而不是 latest：imagePullPolicy 为 IfNotPresent 时，
+          # latest 会长期命中节点上的旧缓存，升级不生效且无法判断跑的是哪一版。
+          # 发新版时同步改这里与上面的 app.kubernetes.io/version。
+          image: devloom0/nexusiam-server:1.0.1
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

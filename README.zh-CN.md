@@ -194,9 +194,12 @@ sequenceDiagram
 **一条命令。** 安装脚本生成主密钥与管理员口令、拉取官方镜像、启动服务并等待网关就绪。
 
 ```bash
-curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/install.sh
 bash install.sh --base-url http://localhost:9080
 ```
+
+不需要先查版本号：脚本解析最近一次发布，镜像按 `latest` 拉取，compose 与 `.env`
+模板取自同一个发布标签。需要回退点时用 `--version 1.0.1` 固定。
 
 常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-public`（无前置反代）、
 `--with-docs`（附带本地文档站）、`--registry <repo>`（指向自建或云厂商仓库）、
@@ -213,7 +216,8 @@ docker compose -f docker-compose.yml up -d --build
 ```
 
 镜像发布于 Docker Hub 的 `devloom0/nexusiam-{server,console,docs}`，公开仓库匿名即可
-`docker compose pull`，不需要登录。网关用原生 nginx 加挂载配置，不单独发布镜像。
+`docker compose pull`，不需要登录。每次发布同时推进 `latest` 与与 git 标签同名的数字标签，
+每个标签都是 `linux/amd64` 与 `linux/arm64` 多架构。网关用原生 nginx 加挂载配置，不单独发布镜像。
 
 网关默认绑定 `127.0.0.1:9080`——在其前置一层终结 TLS 的反向代理，或把 `HTTP_BIND`
 设为 `0.0.0.0`。打开 <http://localhost:9080> 以 `admin` 登录；源码部署的口令是

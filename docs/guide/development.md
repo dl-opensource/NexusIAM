@@ -96,12 +96,16 @@ cd ../docs-site && corepack pnpm build
 ## 发布镜像
 
 镜像发布由 `.github/workflows/release.yml` 完成，**不需要本地安装 Docker**。
-推送标签即触发：
+推送附注标签即触发，一次跑完做四件事：构建多架构镜像、推送到 Docker Hub、
+确认匿名可拉、开一条 GitHub Release。
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag -a v1.0.1 -m "NexusIAM 1.0.1"
+git push origin v1.0.1
 ```
+
+`release` 任务只在标签事件下运行。手动运行 workflow 是镜像重建通道（镜像被误删、
+推送中断），它不会创建 Release，也不代表一次新版本发布。
 
 发布目标只有一个仓库，组件名为 `nexusiam-<组件>`：
 
@@ -130,14 +134,39 @@ git push origin v1.0.0
 推送成功不等于公开可拉。Docker Hub 仓库若被建成 private，`docker pull` 返回
 `unauthorized`，而构建日志一切正常。
 
-工作流末尾的 `verify` 任务查的是 Docker Hub 的公开元数据接口
-（`hub.docker.com/v2/repositories/<ns>/<repo>/tags/<ver>` 返回 200 即匿名可见）。
-这一步失败而三个 build 都成功时，去 Docker Hub 仓库页面确认可见性，不要重跑构建。
+`verify` 任务查的是 Docker Hub 的公开元数据接口
+（`hub.docker.com/v2/repositories/<ns>/<repo>/tags/<ver>` 返回 200 即匿名可见），
+它在三个 build 全部完成之后才运行。这一步失败而 build 都成功时，去 Docker Hub 仓库页面
+确认可见性，不要重跑构建。
 
 ### 版本标签规则
 
-镜像标签与 git 标签对应（去掉前缀 `v`）。带 `-` 的预发布版本只打版本号标签，
-不打 `latest`，避免按 `latest` 拉到测试构建。
+镜像标签与 git 标签对应（去掉前缀 `v`），每次发布同时推进 `latest`。带 `-` 的
+预发布版本只打版本号标签，不打 `latest`，也不动 `latest`，避免按 `latest` 拉到
+测试构建；对应的 GitHub Release 会带 `--prerelease` 标记，因此
+`/releases/latest` 依然指向最近一个正式版。
+
+版本号校验允许数字、字母、点与连字符，其余字符一律拒绝——这个值会直接进镜像标签，
+不能带斜杠或空白。
+
+### 与安装脚本的约定
+
+`deploy/install.sh` 不带 `--version` 时按 `releases/latest` → 标签列表首项的顺序解析
+「最近一次发布」，再从那个标签下载 compose 与 `.env` 模板，镜像拉 `latest`。这带来两条
+必须守住的约定：
+
+1. 发布标签必须真的对应一次可用的镜像构建。标签推了但 build 失败时，`latest` 仍是上一次
+   的产物，而部署文件已经指向新标签——先确认 `verify` 通过，再对外说这个版本可用。
+2. 不要删除或改写已发布的 Release。它是安装脚本判定「最新」的依据。
+
+### 发布前核对
+
+| 项 | 检查 |
+| --- | --- |
+| 版本号 | `server/pom.xml`、`sdk/pom.xml`、`console/package.json`、`docs-site/package.json` 与标签一致 |
+| CHANGELOG | `[Unreleased]` 已归档为本次版本小节；`release` 任务直接把它作为发布说明 |
+| Kubernetes 清单 | `deploy/k8s/` 的 `app.kubernetes.io/version` 与镜像标签同步（清单刻意固定数字标签，不用 `latest`） |
+| Secrets | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 仍有效；Access Token 到期后 prepare 阶段会直接失败 |
 
 ## 相关文档
 

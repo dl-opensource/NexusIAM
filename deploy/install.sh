@@ -20,9 +20,13 @@
 set -euo pipefail
 
 REPO="${NEXUSIAM_REPO:-dl-opensource/NexusIAM}"
-DEFAULT_VERSION="${NEXUSIAM_VERSION:-1.0.0}"
 
-VERSION="${DEFAULT_VERSION}"
+# 镜像标签与取部署文件用的 git 引用是两个概念，不能共用一个取值。
+# 前者允许写 latest，后者必须落到具体一次发布：compose 与 .env 模板要和对到的
+# 镜像同源，否则会出现「新 compose 配旧镜像」这种启动期才暴露的错配。
+# 不给 --version 时镜像拉 latest，部署文件由 resolve_source_ref 解析最新发布标签。
+IMAGE_TAG="${NEXUSIAM_IMAGE_TAG:-latest}"
+SOURCE_REF="${NEXUSIAM_VERSION:+v${NEXUSIAM_VERSION}}"
 # 镜像仓库前缀。默认 Docker Hub 的官方发布命名空间，公开仓库匿名即可拉取。
 # 换组织名、自建仓库或云厂商仓库时改这个前缀即可，组件名保持不变。
 # 组件名固定为 nexusiam-server / nexusiam-console / nexusiam-docs，两处仓库一致，
@@ -45,7 +49,10 @@ usage() {
   cat <<'EOF'
 用法：install.sh [选项]
 
-  --version <ver>     部署版本，与 git tag 对应（默认取脚本内置版本）
+  --version <ver>     固定部署版本，对应 git 标签与镜像标签。
+                      默认不填：镜像拉 latest，部署文件取最新发布标签，
+                      始终跟随官方最近一次发布，不需要知道版本号。
+                      长期运行的生产实例建议显式固定，见升级说明。
   --dir <path>        安装目录（默认 /opt/nexusiam）
   --base-url <url>    对外访问地址，例如 https://iam.example.com
   --registry <repo>   镜像仓库前缀（默认 devloom0，即 Docker Hub）。
@@ -66,7 +73,11 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --version) VERSION="${2:?--version 需要取值}"; shift 2 ;;
+    --version)
+      IMAGE_TAG="${2:?--version 需要取值}"
+      # --version latest 只固定镜像标签；文件仍解析最新发布标签，vlatest 不存在。
+      [ "$IMAGE_TAG" = "latest" ] || SOURCE_REF="v${IMAGE_TAG}"
+      shift 2 ;;
     --dir) INSTALL_DIR="${2:?--dir 需要取值}"; shift 2 ;;
     --base-url) BASE_URL="${2:?--base-url 需要取值}"; shift 2 ;;
     --with-docs) WITH_DOCS=1; shift ;;
@@ -146,19 +157,57 @@ fetch() {
   [ -s "$dest" ] || die "下载内容为空：$url"
 }
 
+fetch_json() {
+  local url="$1"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 --max-time 30 -H "Accept: application/vnd.github+json" "$url" 2>/dev/null
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -T 30 -t 2 -O - "$url" 2>/dev/null
+  else
+    return 1
+  fi
+}
+
+# 未显式指定版本时解析「最新发布」的 git 引用。
+# 先问 releases/latest：它会排除草稿与预发布，语义上等于最新的那个正式版。
+# 没有建过 Release 就退回 /tags 的首条，GitHub 按提交时间倒序返回。
+# 两者都拿不到（api.github.com 不可达，或仓库还没有任何标签）才落到 main 并告警。
+resolve_source_ref() {
+  [ -n "${SOURCE_REF}" ] && return 0
+  local body tag=""
+  for q in "releases/latest" "tags?per_page=1"; do
+    body="$(fetch_json "https://api.github.com/repos/${REPO}/${q}" || true)"
+    [ -z "$body" ] && continue
+    if [ "$q" = "releases/latest" ]; then
+      tag="$(printf '%s' "$body" | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
+    else
+      tag="$(printf '%s' "$body" | grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
+    fi
+    [ -n "$tag" ] && break
+  done
+  if [ -n "$tag" ]; then
+    SOURCE_REF="$tag"
+    log "跟随最近一次发布 ${SOURCE_REF}，镜像标签 ${IMAGE_TAG}"
+  else
+    SOURCE_REF="main"
+    warn "解析不到最新发布标签（api.github.com 不可达，或仓库还没有发布过）。部署文件改用 ${SOURCE_REF}，镜像仍拉 ${IMAGE_TAG}。要精确锁定一次发布，加 --version <ver>。"
+  fi
+}
+
 # --build 需要完整源码：compose 的 build 上下文指向仓库内的 server/ console/ 与根目录。
 fetch_source() {
   command -v git >/dev/null 2>&1 || die "--build 需要 git。或者先发布镜像，再用默认的拉取模式。"
-  log "检出源码 v${VERSION}"
-  git clone --depth 1 --branch "v${VERSION}" "https://github.com/${REPO}.git" "${INSTALL_DIR}/src" \
-    || die "检出失败，确认标签 v${VERSION} 已存在"
+  resolve_source_ref
+  log "检出源码 ${SOURCE_REF}"
+  git clone --depth 1 --branch "${SOURCE_REF}" "https://github.com/${REPO}.git" "${INSTALL_DIR}/src" \
+    || die "检出失败，确认引用 ${SOURCE_REF} 存在"
   COMPOSE_DIR="${INSTALL_DIR}/src/deploy"
 }
 
 download_deployment_files() {
-  local ref="v${VERSION}"
-  local base="https://raw.githubusercontent.com/${REPO}/${ref}/deploy"
-  log "获取部署文件（${REPO} @ ${ref}）"
+  resolve_source_ref
+  local base="https://raw.githubusercontent.com/${REPO}/${SOURCE_REF}/deploy"
+  log "获取部署文件（${REPO} @ ${SOURCE_REF}）"
   fetch "${base}/docker-compose.yml" "${INSTALL_DIR}/docker-compose.yml"
   fetch "${base}/.env.example" "${INSTALL_DIR}/.env.example"
   fetch "${base}/nginx/nexusiam.conf" "${INSTALL_DIR}/nginx/nexusiam.conf"
@@ -187,9 +236,9 @@ write_env() {
 
   umask 077
   sed \
-    -e "s#^SERVER_IMAGE=.*#SERVER_IMAGE=${IMAGE_REPO}/nexusiam-server:${VERSION}#" \
-    -e "s#^CONSOLE_IMAGE=.*#CONSOLE_IMAGE=${IMAGE_REPO}/nexusiam-console:${VERSION}#" \
-    -e "s#^DOCS_IMAGE=.*#DOCS_IMAGE=${IMAGE_REPO}/nexusiam-docs:${VERSION}#" \
+    -e "s#^SERVER_IMAGE=.*#SERVER_IMAGE=${IMAGE_REPO}/nexusiam-server:${IMAGE_TAG}#" \
+    -e "s#^CONSOLE_IMAGE=.*#CONSOLE_IMAGE=${IMAGE_REPO}/nexusiam-console:${IMAGE_TAG}#" \
+    -e "s#^DOCS_IMAGE=.*#DOCS_IMAGE=${IMAGE_REPO}/nexusiam-docs:${IMAGE_TAG}#" \
     -e "s#^MYSQL_ROOT_PASSWORD=.*#MYSQL_ROOT_PASSWORD=${root_password}#" \
     -e "s#^NEXUSIAM_MASTER_KEY=.*#NEXUSIAM_MASTER_KEY=${master_key}#" \
     -e "s#^NEXUSIAM_BASE_URL=.*#NEXUSIAM_BASE_URL=${BASE_URL}#" \
@@ -240,7 +289,7 @@ summary() {
   host="$(host_of "$BASE_URL")"
   cat <<EOF
 
-NexusIAM ${VERSION} 部署完成。
+NexusIAM 部署完成（镜像标签 ${IMAGE_TAG}，部署文件 ${SOURCE_REF}）。
 
   控制台与登录页   ${BASE_URL}
   管理员账号       admin
@@ -254,7 +303,8 @@ NexusIAM ${VERSION} 部署完成。
 
   docker compose logs -f server     查看后端日志
   docker compose ps                 查看服务状态
-  docker compose pull && docker compose up -d    升级
+  docker compose pull && docker compose up -d    升级镜像（部署文件不变）
+  bash install.sh --base-url ${BASE_URL}         升级镜像与部署文件，沿用现有 .env
   docker compose down               停止（保留数据）
 
 必须知道的两件事：

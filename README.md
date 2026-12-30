@@ -210,9 +210,14 @@ repo never diverge.
 pulls the published images, starts the stack and waits for the gateway.
 
 ```bash
-curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+curl -fsSL -o install.sh   https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/install.sh
 bash install.sh --base-url http://localhost:9080
 ```
+
+No version to pick: the installer resolves the newest published release, pulls
+its images under the `latest` tag and downloads the matching Compose files, so
+the two always come from the same release. Pin with `--version 1.0.1` when you
+need a rollback point.
 
 Flags worth knowing: `--external-db` (existing MySQL/Redis), `--bind-public`
 (no front proxy), `--with-docs` (local documentation container),
@@ -230,8 +235,10 @@ docker compose -f docker-compose.yml up -d --build
 ```
 
 Images are published to `devloom0/nexusiam-{server,console,docs}` on Docker Hub as
-public repositories, so `docker compose pull` needs no login. The gateway is stock
-nginx plus a mounted config, so no image is published for it.
+public repositories, so `docker compose pull` needs no login. Every release moves
+both `latest` and a numeric tag matching the git ref, and each tag carries
+`linux/amd64` and `linux/arm64`. The gateway is stock nginx plus a mounted config,
+so no image is published for it.
 
 The gateway binds to `127.0.0.1:9080` by default — put a TLS-terminating proxy in
 front, or set `HTTP_BIND=0.0.0.0`. Open <http://localhost:9080> and sign in as

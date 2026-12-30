@@ -2,9 +2,57 @@
 
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
-[semantic versioning](https://semver.org/).
+[semantic versioning](https://semver.org/). Image tags mirror the git ref
+without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
+
+## [1.0.1] - 2026-12-30
+
+Deployment correctness release. The server and the console are functionally
+identical to 1.0.0 apart from their version metadata.
+
+### Added
+- `deploy/install.sh` resolves the newest published release on its own, so a
+  first install needs no version number. It queries the repository's latest
+  GitHub Release, falls back to the newest tag, and downloads the Compose files
+  from that same ref, keeping configuration and images from one release.
+- The release workflow now opens a GitHub Release from the matching `CHANGELOG`
+  section on tag push, and marks pre-release versions as such.
+
+### Changed
+- Published images default to the `latest` tag across `.env.example`,
+  `docker-compose.yml` and the installer; pinning stays available through
+  `--version`.
+- Documentation and both READMEs stopped pinning deployment files to a
+  `v1.0.0` raw URL, which silently served a stale installer and template after
+  every release.
+- Image publishing is Docker Hub only. GitHub Packages was dropped as a second
+  target: it required a token for anonymous pulls, doubled the retention surface
+  and asked users to configure one more thing without giving them anything.
+
+### Fixed
+- `docker-compose.yml` fallback image references pointed at
+  `nexusiam/{server,console,docs}`, a namespace that was never published.
+  Running Compose without a `.env` failed to pull instead of starting.
+- Kubernetes manifests carried the same unpublished namespace and now reference
+  `devloom0/nexusiam-*`, deliberately pinned rather than `latest`, because
+  `imagePullPolicy: IfNotPresent` would keep serving a stale node cache.
+- The release workflow rejected any version containing `-` before it reached the
+  rule that withholds `latest` from pre-releases, so that rule was unreachable
+  and a pre-release build would have moved `latest` had it ever been accepted.
+- `CHANGELOG` entries for signed SAML `AuthnRequest`, bulk password-hash import
+  and the antd 6 console upgrade were filed under Unreleased although they shipped
+  in 1.0.0, understating what the first release contains.
+
+## [1.0.0] - 2026-12-30
+
+Initial public release: the full identity platform under Apache-2.0 — multi-tenancy
+with enforced quotas, OIDC/OAuth2, SAML, CAS and SCIM, thirteen upstream federation
+adapters, policy authorisation with just-in-time elevation, the append-only audit
+chain, non-human identity governance, tenant-level branding and theming, the admin
+console and the self-service portal, plus the documentation site, the container
+deployment stack and the Java SDK.
 
 ### Added
 - Signed SAML `AuthnRequest` for upstream federation, opt-in per identity
@@ -13,16 +61,11 @@ All notable changes to this project are documented here. The format follows
   can migrate from another identity platform without a password reset.
 - Offline invariant tests for permission-code matching, tenant path handling
   and navigation permission filtering.
-
-### Changed
-- Upgraded the console to antd 6 and migrated the deprecated `List` component
-  to `Listy`.
-- Built-in theme presets are configured through tenant brand settings rather
-  than a per-operator local preference.
+- Console on antd 6, with the deprecated `List` component migrated to `Listy`.
+- Built-in theme presets configured through tenant brand settings rather than a
+  per-operator local preference.
 - Anonymous portal first load reduced by roughly 60% by splitting the console
   shell out of the entry chunk.
-- Comments, API documentation and configuration samples rewritten in a plain
-  technical register.
 
 ### Fixed
 - Semantic colour surfaces derived from a dark brand colour produced muddy
@@ -34,7 +77,3 @@ All notable changes to this project are documented here. The format follows
 - Full-page redirects to console routes under `/sso/*` lost the tenant path
   prefix.
 - Cookie domain with a leading dot caused every sign-in to fail.
-
-## [1.0.0]
-
-Initial public release.

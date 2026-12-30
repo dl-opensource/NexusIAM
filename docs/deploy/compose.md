@@ -12,20 +12,30 @@
 
 ## 镜像来源
 
-三个应用镜像发布在 Docker Hub，公开仓库匿名即可拉取，不需要本地构建：
+三个应用镜像发布在 Docker Hub，公开仓库匿名即可拉取，不需要本地构建。`.env` 默认标签是 `latest`，跟随最近一次发布，升级时不必改这份文件：
 
 ```text
-devloom0/nexusiam-server:1.0.0
-devloom0/nexusiam-console:1.0.0
-devloom0/nexusiam-docs:1.0.0      # 仅启用 docs profile 时
+devloom0/nexusiam-server:latest
+devloom0/nexusiam-console:latest
+devloom0/nexusiam-docs:latest      # 仅启用 docs profile 时
 ```
+
+每次发布除 `latest` 外还会打上与 git 标签同名的数字标签，需要固定版本时直接替换标签即可：
+
+```properties
+SERVER_IMAGE=devloom0/nexusiam-server:1.0.1
+CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.1
+DOCS_IMAGE=devloom0/nexusiam-docs:1.0.1
+```
+
+`latest` 的取值只在 `docker compose pull` 时重新解析。本地已有该标签时单跑 `up -d` 不会联网比对，升级看起来"没生效"正是这个原因。长期运行的实例建议固定数字标签，理由见[脚本部署](../deploy/install-script.md)的升级一节。
 
 换组织命名空间（例如建成 `nexusiam`）或改用自建仓库时，改 `.env` 的
 `SERVER_IMAGE` / `CONSOLE_IMAGE` / `DOCS_IMAGE` 前缀即可，组件名 `nexusiam-<组件>` 保持不变。
 网关用原生 `nginx:1.27-alpine` 加挂载配置，不发布镜像。
 
 ```bash
-docker compose pull            # 拉官方镜像
+docker compose pull            # 拉官方镜像（latest 也在这一步才更新）
 docker compose up -d           # 镜像已存在，不会触发构建
 ```
 

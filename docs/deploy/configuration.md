@@ -9,7 +9,7 @@
 | 方式 | 做法 |
 | --- | --- |
 | 安装脚本生成 | `bash install.sh --base-url ...`，随机主密钥与口令，文件权限 600 |
-| 下载模板手工编辑 | `curl -fsSL -o .env https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/.env.example` |
+| 下载模板手工编辑 | `curl -fsSL -o .env https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/.env.example` |
 | 源码复制 | `cp deploy/.env.example deploy/.env` |
 
 改动后需要重启容器才生效：

@@ -23,11 +23,11 @@
 
 ```bash
 curl -fsSL -o install.sh \
-  https://raw.githubusercontent.com/dl-opensource/NexusIAM/v1.0.0/deploy/install.sh
+  https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/install.sh
 bash install.sh --base-url http://localhost:9080
 ```
 
-脚本生成随机主密钥与管理员口令、拉取官方镜像、启动容器并等待网关就绪，结束时打印访问地址与口令所在位置。参数、环境变量文件的生成方式，以及外部数据库、域名与反向代理的配置见[脚本部署](../deploy/install-script.md)。
+脚本生成随机主密钥与管理员口令、拉取官方镜像、启动容器并等待网关就绪，结束时打印访问地址与口令所在位置。**全程不需要填写版本号**：镜像跟随 `latest`，compose 与 `.env` 模板取自最近一次发布标签，两者同源。参数、环境变量文件的生成方式，以及外部数据库、域名与反向代理的配置见[脚本部署](../deploy/install-script.md)。
 
 `--base-url` 是用户浏览器里实际看到的地址。本机验证用 `http://localhost:9080` 即可；对外提供服务必须换成真实域名。
 
