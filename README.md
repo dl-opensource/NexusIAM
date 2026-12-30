@@ -1,184 +1,208 @@
+<div align="center">
+
+<img src="docs/img/brand/nexusiam-mark.png" width="96" height="96" alt="NexusIAM">
+
 # NexusIAM
 
 **Self-hosted identity and access management for humans, services and agents.**
 
-Multi-tenant. Protocol-complete. Auditable by construction.
+[Documentation](https://doc.nxi.devloom.cn) · [Quick start](https://doc.nxi.devloom.cn/#/start/quickstart) · [Architecture](https://doc.nxi.devloom.cn/#/start/architecture) · [Report an issue](https://github.com/dl-opensource/NexusIAM/issues)
 
 English | [简体中文](README.zh-CN.md)
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F.svg)](https://spring.io/projects/spring-boot)
-[![Node](https://img.shields.io/badge/Node-%E2%89%A522.18-339933.svg)](https://nodejs.org/)
-[![antd](https://img.shields.io/badge/antd-6-1677FF.svg)](https://ant.design/)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+![Java](https://img.shields.io/badge/Java-21-orange.svg)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F.svg)
+![React](https://img.shields.io/badge/React-18-149eca.svg)
+![Ant Design](https://img.shields.io/badge/antd-6-1677FF.svg)
+![MySQL](https://img.shields.io/badge/MySQL-8.4-4479a1.svg)
+![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)
 
-![NexusIAM sign-in portal](.github/assets/portal-login.png)
+</div>
 
 ---
 
-## What it is
+NexusIAM is a single deployable identity platform. It speaks **OIDC, OAuth 2.0,
+SAML 2.0, CAS and SCIM 2.0** to the applications around it, federates sign-in to
+**13 upstream identity systems**, pulls directory data from the systems that
+already hold your people, and records every authentication and authorisation
+decision in a **verifiable per-tenant hash chain**.
 
-NexusIAM is a single deployable identity platform. It speaks OIDC, OAuth 2.0,
-SAML 2.0, CAS and SCIM 2.0 to the applications around it, pulls directory data
-from the systems that already hold your people, and records every
-authentication and authorisation decision in an append-only chain.
+One process serves many tenants. Each tenant gets its own branding, login pages,
+policies and quota, while protocol endpoints, signing keys and audit records
+stay isolated per tenant.
 
-One binary serves many tenants. Each tenant gets its own branding, login page,
-policies and quota, while protocol endpoints, signing keys and audit stay
-isolated per tenant.
+![Sign-in portal with upstream federation](docs/img/login-portal.png)
+
+---
+
+## What it looks like
+
+| **Admin console** — users, organisations, applications, policies and audit in one data model. | **Access governance** — roles, permission codes and a PBAC policy engine with dry-run and replayable decisions. | **Branding** — 15 theme presets rendered from real design tokens, publishable custom themes, five page types and four login layouts. |
+|:--:|:--:|:--:|
+| ![Console overview](docs/img/console-dashboard.png) | ![Policies](docs/img/console-policies.png) | ![Themes](docs/img/console-themes.png) |
+
+---
 
 ## Highlights
 
-**Protocol coverage in both directions.** NexusIAM is an OIDC provider *and* a
-SAML service provider: it can federate upward to an existing corporate IdP while
-issuing tokens downstream to your applications. Forward auth lets systems that
-cannot be modified sit behind the same login.
+**Fully open source, no feature tiers.** Protocols, multi-tenancy, the audit
+chain, branding, directory sync and governance all ship in one Apache-2.0
+artifact. There is no enterprise flag to unlock and no per-seat gate.
 
-**Non-human identity is a first-class citizen.** Agents, service accounts, API
-keys and delegations have their own lifecycle, trust levels, tool-level
-allow/deny rules, call logs and rate limits — not a shared static secret.
+**Multi-tenant by construction.** Tenancy is resolved from headers, path
+prefixes, client identifiers, custom domains and subdomains, in that order. An
+explicitly named tenant that cannot be resolved returns 404 rather than silently
+falling back to the default.
 
-**Audit that can be checked.** The audit log is append-only and hash-chained, so
-a removed or altered record is detectable. Token issuance is recorded separately
-as a ledger with per-phase events, which answers "which tokens does this user
-hold right now" and "where did this authorisation fail".
+**An audit trail that can prove itself.** Every record carries the hash of the
+one before it, per tenant. Modification, deletion or insertion anywhere in the
+chain is detectable by re-verifying it. The application deliberately exposes no
+retention or purge switch — deleting rows from inside would destroy the property
+the table exists to provide.
 
-**Access decisions you can explain.** Roles and permission codes combine with a
-policy DSL. Decisions are logged and can be simulated before rollout. Temporary
-permissions are approval-gated, time-boxed and expire on their own.
+**Protocol coverage that reaches the legacy estate.** Authorization code, device
+code and token exchange; SAML in both IdP and SP roles with signed
+`AuthnRequest`; CAS 1.0/2.0/3.0 with proxy chains; SCIM 2.0 as a provider;
+forward-auth for gateways; and protocol bridges for applications that will only
+ever speak the old protocol.
 
-**Directory sync that survives reality.** LDAP, Active Directory, DingTalk,
-Feishu, WeCom, SCIM, CSV and JDBC sources. Paged and incremental runs, dry run,
-explicit conflict strategies, deletion detection, and reverse push with a retry
-ledger.
+**Brand identity as configuration.** Colours, radius, semantic tokens, login
+background, footer, email shell and page copy are managed per tenant, previewed
+against the real component tree, versioned, published and rolled back. Admin
+supplied scripts are stored but never executed — the login page is a credential
+surface.
 
-**Brandable without a fork.** 15 built-in theme presets carry a full design-token
-contract, and platform administrators can publish additional themes. Presets are
-stored as an enum code — never as arbitrary CSS or JavaScript — so a published
-theme cannot become an injection channel.
+**Humans, services and agents in one model.** Service accounts, API keys and
+agent identities share the same roles, permission codes and policy engine, with
+delegation that narrows scope, tool-level allow and deny lists, concurrency and
+budget limits, and per-call logs.
 
-**Chinese cryptographic standards alongside the usual ones.** SM2 / SM3 / SM4
-are available next to RSA / AES / SHA-2, selected by configuration.
+**Directory sync that survives real environments.** LDAP, AD, DingTalk, Feishu,
+WeCom, SCIM, CSV and JDBC sources; full, incremental and webhook-triggered runs;
+field-level conflict strategies; dry runs; and a per-object log carrying the
+before and after value of every field it touched.
+
+---
 
 ## Architecture
 
 ```mermaid
 flowchart TB
-    subgraph clients["Clients"]
-        B["Browser"]
-        A["Business application"]
-        S["SDK / open API caller"]
+    subgraph Clients["Access surfaces"]
+        A["Applications<br/>OIDC · SAML2 · CAS · JWT"]
+        G["Gateways<br/>forward-auth · oauth2-proxy"]
+        S["Systems<br/>Open API · Java SDK"]
     end
 
-    subgraph edge["Edge"]
-        G["nginx gateway<br/>protocol routing · issuer redirect"]
+    subgraph Core["NexusIAM server"]
+        P["Protocol layer"]
+        E["Policy engine<br/>PDP / PEP"]
+        D["Directory & sync engine"]
+        N["Non-human identity"]
+        U["Audit chain"]
     end
 
-    subgraph app["NexusIAM server (Spring Boot 3.3 / Java 21)"]
-        P["Protocol layer<br/>OIDC · OAuth2 · SAML2 · CAS · SCIM2 · forward-auth"]
-        C["Console API<br/>session + XSRF · permission codes"]
-        O["Open API<br/>application token · per-dataset grants"]
-        E["Policy engine<br/>DSL · AST budget · decision log"]
-        Y["Sync engine<br/>paged · incremental · reverse push"]
-        N["Non-human identity<br/>agents · keys · delegations · tool rules"]
-        U["Audit<br/>append-only hash chain · token ledger"]
+    subgraph Data["State"]
+        M[("MySQL<br/>89 tables")]
+        R[("Redis<br/>sessions · locks")]
+        K[["Signing keys<br/>KEK-protected"]]
     end
 
-    subgraph data["State"]
-        M[("MySQL 8.4")]
-        R[("Redis 7.4<br/>sessions · locks · rate limits")]
-        J["Signing keys<br/>RSA · EC · SM2"]
+    subgraph Fed["Upstream (optional)"]
+        I["13 identity systems<br/>OIDC · SAML · CAS · LDAP vendors · social"]
     end
 
-    B --> G
-    A --> G
-    S --> G
+    A --> P
     G --> P
-    G --> C
-    G --> O
+    S --> P
     P --> E
-    C --> E
-    O --> E
-    P --> U
-    C --> U
-    O --> U
+    P --> D
+    P --> N
+    E --> U
+    D --> U
+    N --> U
     E --> M
-    Y --> M
-    N --> M
+    D --> M
     U --> M
     P --> R
-    C --> R
-    O --> R
-    P --> J
+    P --> K
+    I -.-> P
 ```
 
 ## Sign-in flow
 
 ```mermaid
 sequenceDiagram
-    participant U as Browser
-    participant App as Business app
+    participant U as User
+    participant A as Application
+    participant I as Upstream IdP (optional)
     participant N as NexusIAM
-    participant IdP as Upstream IdP
 
-    U->>App: access protected page
-    App->>U: 302 to /oauth2/authorize
-    U->>N: authorize (PKCE S256)
-    alt upstream federation
-        N->>IdP: AuthnRequest / authorize
-        IdP-->>N: assertion / code
-        N->>N: verify signature, audience, InResponseTo
-    else local credentials
-        U->>N: password / passkey / TOTP / push
+    U->>A: Open a protected page
+    A->>N: authorize (PKCE, tenant-scoped)
+    N->>U: Login page (tenant branding)
+    U->>N: Credentials, OTP, passkey or push
+    N->>N: Risk scoring, MFA policy, session
+    opt Federated sign-in
+        N->>I: Redirect to upstream
+        I-->>N: Assertion or code
+        N->>N: JIT provision, account link
     end
-    N->>N: policy decision + risk step-up
-    N-->>U: 302 with code
-    U->>App: code
-    App->>N: POST /oauth2/token (code + verifier)
-    N-->>App: id_token + access_token + refresh_token
-    App->>N: /userinfo
-    N-->>App: claims
-    N->>N: append token ledger + audit chain
+    N-->>A: Code exchange → tokens
+    A->>N: JWKS verification
+    A-->>U: Signed in
+    N->>N: Append to tenant audit chain
 ```
+
+---
 
 ## Protocol support
 
-| Protocol / capability | Status | Notes |
+| Capability | Status | Notes |
 | --- | :---: | --- |
-| OIDC / OAuth 2.0 authorization code + PKCE | ✅ | S256 enforced for public clients |
-| Refresh token / client credentials | ✅ | refresh tokens rotate on every use |
-| Device authorization grant (RFC 8628) | ✅ | user code + consent screen |
-| Token exchange (RFC 8693) | ✅ | |
-| Introspection / revocation | ✅ | plus an enforced revocation filter |
-| Back-channel / front-channel logout | ✅ | per-client `logout_token` |
-| SAML 2.0 as IdP | ✅ | signed assertions, optional encryption, metadata |
-| SAML 2.0 as SP | ✅ | assertion signature required; optional signed `AuthnRequest` |
-| CAS server | ✅ | |
-| SCIM 2.0 server (inbound) | ✅ | PATCH, bulk, filter, sort, paging |
-| SCIM 2.0 client (outbound) | ✅ | per-application delivery ledger and retry |
-| Forward auth / reverse proxy | ✅ | fail-closed |
-| Dynamic client registration (RFC 7591) | ⛔ | deliberately not enabled |
-| `jwt-bearer` / `password` grant | ⛔ | deliberately not enabled |
-| CIBA · PAR · DPoP · JAR | ⬜ | roadmap |
-| SAML artifact binding / inbound encrypted assertion | ⛔ | deliberately not implemented |
-| SCIM `/.search`, `/Me`, ETag | ⬜ | roadmap |
+| OIDC / OAuth 2.0 authorization code + PKCE | ✅ | Public clients always require PKCE |
+| Refresh token rotation | ✅ | Rotated on every use |
+| Device flow (RFC 8628) | ✅ | Opt-in per application |
+| Token exchange (RFC 8693) | ✅ | Opt-in; `act` claim emitted |
+| Client credentials | ✅ | Machine-to-machine |
+| Introspection / revocation | ✅ | Enforced at `/userinfo`, fail closed |
+| SAML 2.0 IdP | ✅ | POST and Redirect bindings, signed assertions, encryption, metadata |
+| SAML 2.0 SP (upstream) | ✅ | HTTP-POST assertions; signed `AuthnRequest` configurable |
+| CAS 1.0 / 2.0 / 3.0 | ✅ | Proxy chains, attribute release, service regex matching |
+| SCIM 2.0 server | ✅ | Users, Groups, PATCH, bulk, filter, paging |
+| SCIM 2.0 outbound | ✅ | Per-application delivery ledger with retry |
+| Forward auth | ✅ | Nginx, Traefik, Envoy, oauth2-proxy |
+| Multi-tenant isolation | ✅ | Per-tenant endpoints, keys, branding and audit |
+| Dynamic client registration (RFC 7591) | ⛔ | Deliberately not enabled |
+| `password` / `jwt-bearer` grants | ⛔ | Deliberately not supported |
+| SAML HTTP-Artifact binding | ⛔ | Deliberately not supported |
+| PAR · DPoP · JAR · CIBA | ⬜ | Roadmap |
+| SCIM `/.search`, `/Me`, ETag | ⬜ | Roadmap |
 
-`⛔` marks a capability that is deliberately not implemented, not an oversight.
-The reason is recorded in the code next to the boundary it protects.
+⛔ marks a decision under the current threat model, not a missing feature.
 
-## Screenshots
+---
 
-| | |
-| :---: | :---: |
-| ![Overview](.github/assets/console-overview.png) | ![Users](.github/assets/console-users.png) |
-| **Overview** — sessions, risk and resource counters | **Directory** — users, organisations, attributes |
-| ![Applications](.github/assets/console-apps.png) | ![Themes](.github/assets/console-themes.png) |
-| **Applications** — protocol configuration and grants | **Themes** — 15 built-in presets with live previews |
-| ![Policies](.github/assets/console-policies.png) | ![Audit](.github/assets/console-audit.png) |
-| **Policies** — DSL editor and decision simulation | **Audit** — append-only hash chain |
+## Documentation
 
-Screenshots use local demonstration data.
+Full documentation lives at **[doc.nxi.devloom.cn](https://doc.nxi.devloom.cn)**
+and is maintained in this repository under [`docs/`](docs), so the site and the
+repo never diverge.
+
+| Section | Contents |
+| --- | --- |
+| [开始使用 / Getting started](docs/start/overview.md) | Overview, quick start, core concepts, architecture |
+| [控制台导览 / Console tour](docs/console/shell.md) | All 60 console pages, grouped by responsibility, with screenshots |
+| [品牌与门户 / Branding](docs/brand/theming.md) | Theme presets, custom themes, login page variants, user portal |
+| [协议与接入 / Protocols](docs/protocols/oidc.md) | OIDC, SAML, CAS, SCIM, federation, provisioning, bridges |
+| [开发者 / Developers](docs/dev/open-api.md) | Open API, service accounts and agents, forward auth, Java SDK |
+| [部署与运维 / Operations](docs/deploy/compose.md) | Compose, Kubernetes, configuration, TLS, backup, troubleshooting |
+| [安全与合规 / Security](docs/security/model.md) | Security model, audit chain, hardening checklist |
+
+![Documentation site](docs/img/docs-site.png)
+
+---
 
 ## Quick start
 
@@ -191,7 +215,8 @@ docker compose -f docker-compose.yml up -d --build
 The gateway binds to `127.0.0.1:9080`. Open <http://localhost:9080> and sign in
 with `admin` / `Nexusiam@2026`.
 
-> **That password is a published default.** The account is flagged for a forced
+> [!CAUTION]
+> That password is a published default. The account is flagged for a forced
 > password change on first sign-in. Change it before exposing the instance.
 
 Schema creation and reference-data seeding run automatically on first boot; no
@@ -206,8 +231,8 @@ docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
 ```
 
 Configuration is documented in [`deploy/.env.example`](deploy/.env.example).
-Values marked `【必须修改】` must be changed before production use: the master
-key, the database password, the public base URL and the bootstrap admin
+Values marked as must-change have to be changed before production use: the
+master key, the database password, the public base URL and the bootstrap admin
 password.
 
 ## Requirements
@@ -215,103 +240,96 @@ password.
 | Component | Version |
 | --- | --- |
 | JDK | 21 |
-| Maven | 3.9 |
-| Node.js | 22.18 or later |
-| pnpm | 10, activated through corepack |
-| MySQL | 8.4 |
+| MySQL | 8.4 (or a compatible server) |
 | Redis | 7.4 |
-
-Redis is required at runtime for sessions. Node 22.18 is the minimum because the
-console test suite relies on native TypeScript type stripping.
+| Node.js | ≥ 22.18, with pnpm ≥ 10 via `corepack` |
+| Docker Compose | v2.24.4+ for the external-database overlay |
 
 ## Building from source
 
 ```bash
 # server
-cd server && mvn test
+cd server && mvn clean package -DskipTests
 
 # Java SDK
-cd sdk && mvn test
+cd ../sdk && mvn install
 
 # console
-cd console
-corepack enable
-corepack pnpm install
-corepack pnpm test
-corepack pnpm build
+cd ../console && corepack pnpm install && corepack pnpm build
+
+# documentation site
+cd ../docs-site && corepack pnpm install && corepack pnpm build
 ```
-
-`corepack` is required: the project pins pnpm 10 through `packageManager` and
-enforces it with `engine-strict`, so an older pnpm fails at install time.
-
-Console development server, proxying to a running backend:
-
-```bash
-cd console
-NEXUSIAM_BACKEND=http://127.0.0.1:8080 corepack pnpm dev
-```
-
-Running the server without Docker requires `MYSQL_USER` and `MYSQL_PASSWORD`:
-those placeholders have no default, so startup fails fast when they are absent.
-The Compose path supplies `SPRING_DATASOURCE_USERNAME` and
-`SPRING_DATASOURCE_PASSWORD`, which override them.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `server/` | Spring Boot application, schema scripts, bootstrap seeding |
-| `console/` | React administration console |
-| `sdk/` | Java client SDK for the open API |
-| `deploy/` | Docker Compose files, nginx and Kubernetes manifests |
-| `docs-site/` | Documentation site skeleton |
+| `server/` | Spring Boot application: protocols, identity, policy, sync, audit, branding |
+| `sdk/` | Java client for the Open API, with Spring Boot auto-configuration |
+| `console/` | React + Ant Design console, portal and login pages |
+| `docs/` | Documentation source and images |
+| `docs-site/` | Static documentation site built from `docs/` |
+| `deploy/` | Compose files, Kubernetes manifests, nginx configuration, environment template |
 
 ## Tests
 
-All suites run offline. No MySQL, Redis or network access is required: the server
-harness uses an embedded database in MySQL compatibility mode and in-memory
-cache templates.
+```bash
+cd server && mvn test
+cd ../sdk && mvn test
+cd ../console && corepack pnpm test
+```
 
-| Suite | Command | Cases |
-| --- | --- | --- |
-| Server | `cd server && mvn test` | 3046 |
-| Java SDK | `cd sdk && mvn test` | 72 |
-| Console | `cd console && corepack pnpm test` | 45 |
+The server suite covers protocol endpoints, policy evaluation, the audit chain,
+tenant isolation, credential handling and the bootstrap sequence. The SDK suite
+pins the contract against the backend catalogue so a renamed field fails the
+build instead of surfacing as a null at runtime. The console suite asserts
+permission matching, tenant path handling and menu derivation.
 
 ## Roadmap
 
-- CIBA, pushed authorization requests, DPoP, request objects
-- Shared signals / CAEP / RISC
+Active areas:
+
+- Advanced authorisation: PAR, DPoP, JAR, CIBA and Rich Authorization Requests
 - SCIM `/.search`, `/Me` and ETag concurrency
-- Additional outbound directory targets and account merging
-- Credential vaulting and session recording for privileged access
-- Console body internationalisation (the mechanism exists; page text is not yet
-  wired to it)
-- Published user manual, deployment guide and integration guide
+- Additional outbound directory targets
+- Session-bound revocation for JWT access tokens
+- Key rotation for the data-encryption master key
+- Broader deployment guidance and a user manual
+
+Deliberately out of scope: dynamic client registration, the ROPC and
+JWT-bearer grants, SAML Artifact binding, and any admin-supplied script
+execution.
 
 ## Security
 
-Report vulnerabilities privately to **opensource@devloom.cn**. Do not open a
-public issue. See [SECURITY.md](SECURITY.md).
-
-Several shipped defaults are unsafe for production and are marked in
-`deploy/.env.example`. In particular: never set `CORS_ALLOWED_ORIGINS` to `*`,
-and never lose the volume holding a generated master key.
+Please report vulnerabilities privately as described in
+[SECURITY.md](SECURITY.md) rather than opening a public issue. Design decisions
+that affect the security posture are documented in
+[docs/security/model.md](docs/security/model.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
-first — it lists the checks a change must pass, including schema compatibility
-on both an empty and an existing database, and permission registration for new
-console routes.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) — it lists the checks a change
+must pass, including schema compatibility for existing databases and permission
+seeding for every new console route.
 
-This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
+## A note from the authors
+
+The identity layer is the entry point of every system, and it is also the layer
+most often split into "community" and "enterprise". We chose not to. Everything
+in NexusIAM — protocols, tenancy, the audit chain, branding, synchronisation and
+governance — is in this repository, under Apache-2.0, and the artifact you build
+is the whole product.
+
+Read the source. Change any line. Run it on a machine in your own data centre
+and maintain it there for years if that is what your organisation needs.
+
+We ask for one thing in return: write it as if it were the system you would want
+to inherit at three in the morning when logins are broken and someone is
+waiting. Errors that name their cause. Configuration with sane defaults.
+Behaviour that can be proven from the audit trail afterwards.
 
 ## Licence
 
-[Apache License 2.0](LICENSE).
-
-Distributable artefacts bundle third-party components under their own licences,
-including a JDBC driver licensed under GPLv2 with the Universal FOSS Exception.
-[NOTICE](NOTICE) records the attributions and the basis on which the combination
-is distributed.
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

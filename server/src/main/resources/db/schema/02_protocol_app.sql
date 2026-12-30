@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS nxi_app (
     name                VARCHAR(128)    NOT NULL,
     description         VARCHAR(512)    DEFAULT NULL,
     protocol            VARCHAR(16)     NOT NULL
-        COMMENT 'OIDC/SAML/CAS/JWT/PROXY/FORWARD_AUTH',
+        COMMENT 'OIDC/SAML2/CAS/JWT/PROXY/FORWARD_AUTH/OAUTH2_PROXY/API，取值以 AppProtocol 枚举为准',
     logo                VARCHAR(512)    DEFAULT NULL,
     home_url            VARCHAR(512)    DEFAULT NULL COMMENT '应用主页，用于门户点击跳转',
     category            VARCHAR(64)     DEFAULT NULL,

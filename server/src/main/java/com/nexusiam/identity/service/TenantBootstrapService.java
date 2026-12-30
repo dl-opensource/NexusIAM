@@ -44,7 +44,7 @@ import java.util.Optional;
  * 即构成构造器注入环，Spring 启动失败。独立成类则无环：本类只被其它类注入，不注入同层服务。</p>
  *
  * <p>与 {@code DataBootstrap} 的关系是<b>平行</b>而非复用：引导流程运行在没有 SecurityContext 的启动期，
- * 需播种 166 个权限点与 10 个内置角色，并将管理员标记为平台管理员；本类运行在已认证的平台管理员请求中，
+ * 需播种 158 个权限点与 10 个内置角色，并将管理员标记为平台管理员；本类运行在已认证的平台管理员请求中，
  * 出厂权限与角色目录<b>已经存在</b>（{@code RoleMapper.selectByCode} 的 {@code tenant_id IN (0, #{tenantId})}
  * 会将平台目录行下发给任何租户），因此只执行「建根组织 → 建号 → 绑 TENANT_ADMIN」三步，
  * 不重复播种，也<b>绝不</b>将新租户的管理员标记为 {@code is_platform_admin}，否则其可管理所有租户。</p>

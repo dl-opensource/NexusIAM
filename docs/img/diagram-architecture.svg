@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 700" width="1160" height="700" role="img" aria-label="NexusIAM 系统架构">
+  <defs>
+    <style>
+      .lbl { font: 600 15px/1 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; fill:#0f1a2b; }
+      .sub { font: 400 12.5px/1 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; fill:#5a6b80; }
+      .grp { font: 700 13px/1 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; fill:#1677ff; letter-spacing:.6px; }
+      .tiny { font: 400 11.5px/1 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; fill:#6b7a8d; }
+      .card { fill:#ffffff; stroke:#d8e1ec; stroke-width:1; }
+      .band { fill:#f4f7fb; stroke:#e2e9f2; stroke-width:1; }
+      .acc { fill:#eaf2ff; stroke:#bcd6ff; stroke-width:1; }
+      .line { stroke:#94a7bd; stroke-width:1.4; fill:none; }
+      .dash { stroke:#94a7bd; stroke-width:1.4; fill:none; stroke-dasharray:5 5; }
+    </style>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#94a7bd"/>
+    </marker>
+  </defs>
+
+  <!-- 调用方 -->
+  <rect class="band" x="20" y="20" width="1120" height="86" rx="12"/>
+  <text class="grp" x="40" y="46">接入方</text>
+  <g>
+    <rect class="card" x="150" y="34" width="180" height="56" rx="9"/><text class="lbl" x="176" y="60">业务应用</text><text class="sub" x="176" y="79">OIDC · SAML · CAS · JWT</text>
+    <rect class="card" x="350" y="34" width="180" height="56" rx="9"/><text class="lbl" x="376" y="60">网关与服务</text><text class="sub" x="376" y="79">Forward Auth · 开放 API</text>
+    <rect class="card" x="550" y="34" width="180" height="56" rx="9"/><text class="lbl" x="576" y="60">上游身份系统</text><text class="sub" x="576" y="79">企业目录 · 社交平台</text>
+    <rect class="card" x="750" y="34" width="180" height="56" rx="9"/><text class="lbl" x="776" y="60">外部供给方</text><text class="sub" x="776" y="79">SCIM 客户端</text>
+    <rect class="card" x="950" y="34" width="170" height="56" rx="9"/><text class="lbl" x="976" y="60">运维与审计</text><text class="sub" x="976" y="79">控制台 · 门户</text>
+  </g>
+
+  <path class="line" d="M240 106 L240 150" marker-end="url(#ar)"/>
+  <path class="line" d="M440 106 L440 150" marker-end="url(#ar)"/>
+  <path class="line" d="M640 106 L640 150" marker-end="url(#ar)"/>
+  <path class="line" d="M840 106 L840 150" marker-end="url(#ar)"/>
+  <path class="line" d="M1035 106 L1035 150" marker-end="url(#ar)"/>
+
+  <!-- 网关 -->
+  <rect class="band" x="20" y="150" width="1120" height="64" rx="12"/>
+  <text class="grp" x="40" y="176">网关</text>
+  <text class="lbl" x="150" y="176">Nginx：租户寻址 · 路径路由 · 真实客户端 IP · 管理端点源地址限制</text>
+  <text class="sub" x="150" y="196">/api/ 与 /open/ 分别显式反代；/.well-known 收敛到 issuer 主机；/actuator/ 限内网</text>
+
+  <path class="line" d="M580 214 L580 252" marker-end="url(#ar)"/>
+
+  <!-- 服务端 -->
+  <rect class="band" x="20" y="252" width="1120" height="300" rx="12"/>
+  <text class="grp" x="40" y="278">服务端（单一 Spring Boot 进程）</text>
+
+  <rect class="card" x="150" y="292" width="220" height="72" rx="9"/>
+  <text class="lbl" x="170" y="316">协议层</text>
+  <text class="sub" x="170" y="335">授权服务器链 · SAML · CAS</text>
+  <text class="sub" x="170" y="352">SCIM 无状态链 · 开放 API 链</text>
+
+  <rect class="card" x="390" y="292" width="220" height="72" rx="9"/>
+  <text class="lbl" x="410" y="316">身份与目录</text>
+  <text class="sub" x="410" y="335">租户 · 组织 · 用户 · 用户组</text>
+  <text class="sub" x="410" y="352">凭据 · 口令策略 · 同步引擎</text>
+
+  <rect class="card" x="630" y="292" width="220" height="72" rx="9"/>
+  <text class="lbl" x="650" y="316">认证与治理</text>
+  <text class="sub" x="650" y="335">登录编排 · MFA · 风险引擎</text>
+  <text class="sub" x="650" y="352">会话 · 设备 · 审批 · 访问审查</text>
+
+  <rect class="card" x="870" y="292" width="250" height="72" rx="9"/>
+  <text class="lbl" x="890" y="316">品牌与通知</text>
+  <text class="sub" x="890" y="335">品牌配置 · 主题目录 · 登录页版本</text>
+  <text class="sub" x="890" y="352">模板渲染 · 邮件 / 短信 / Webhook</text>
+
+  <path class="line" d="M260 364 L260 400" marker-end="url(#ar)"/>
+  <path class="line" d="M500 364 L500 400" marker-end="url(#ar)"/>
+  <path class="line" d="M740 364 L740 400" marker-end="url(#ar)"/>
+  <path class="line" d="M995 364 L995 400" marker-end="url(#ar)"/>
+
+  <rect class="acc" x="150" y="400" width="340" height="76" rx="9"/>
+  <text class="lbl" x="170" y="424">授权决策（PDP / PEP）</text>
+  <text class="sub" x="170" y="443">策略引擎：范围粗筛 → DENY 短路 → STEP_UP 保留</text>
+  <text class="sub" x="170" y="460">权限码匹配器：精确 · 全通配 · 前缀通配</text>
+
+  <rect class="acc" x="510" y="400" width="300" height="76" rx="9"/>
+  <text class="lbl" x="530" y="424">非人类身份</text>
+  <text class="sub" x="530" y="443">服务账号 · API 密钥 · Agent 身份</text>
+  <text class="sub" x="530" y="460">委派范围收敛 · 调用日志 · 保留期</text>
+
+  <rect class="acc" x="830" y="400" width="290" height="76" rx="9"/>
+  <text class="lbl" x="850" y="424">审计链</text>
+  <text class="sub" x="850" y="443">按租户串行写入，链式摘要</text>
+  <text class="sub" x="850" y="460">验真 · 导出 · 决策日志互证</text>
+
+  <rect class="card" x="150" y="496" width="470" height="42" rx="9"/>
+  <text class="lbl" x="170" y="522">数据访问：MyBatis-Plus（分页 + 防全表）· 租户条件在 Service 层显式给出</text>
+
+  <rect class="card" x="640" y="496" width="480" height="42" rx="9"/>
+  <text class="lbl" x="660" y="522">启动序列：建表脚本 → 列对齐 → 播种（幂等，失败即退出）</text>
+
+  <path class="line" d="M300 552 L300 592" marker-end="url(#ar)"/>
+  <path class="line" d="M580 552 L580 592" marker-end="url(#ar)"/>
+  <path class="line" d="M860 552 L860 592" marker-end="url(#ar)"/>
+  <path class="dash" d="M1040 552 L1040 592" marker-end="url(#ar)"/>
+
+  <!-- 存储 -->
+  <rect class="band" x="20" y="592" width="1120" height="88" rx="12"/>
+  <text class="grp" x="40" y="618">数据与密钥</text>
+  <rect class="card" x="150" y="606" width="200" height="58" rx="9"/><text class="lbl" x="176" y="630">MySQL</text><text class="sub" x="176" y="649">89 张表 · 业务与协议数据</text>
+  <rect class="card" x="370" y="606" width="200" height="58" rx="9"/><text class="lbl" x="396" y="630">Redis</text><text class="sub" x="396" y="649">会话 · 限流 · 分布式锁</text>
+  <rect class="card" x="590" y="606" width="230" height="58" rx="9"/><text class="lbl" x="616" y="630">数据卷</text><text class="sub" x="616" y="649">KEK · 本地对象存储 · 日志</text>
+  <rect class="card" x="840" y="606" width="280" height="58" rx="9"/><text class="lbl" x="866" y="630">出站依赖（仅按配置发生）</text><text class="sub" x="866" y="649">SMTP · 短信网关 · 身份源 · 同步目标</text>
+</svg>

@@ -18,7 +18,7 @@ public interface PermissionMapper extends BaseMapper<PermissionEntity> {
      * <p>这是<b>所有控制台鉴权的唯一收敛点</b>：{@code AuthzQueryService.loadPermissionCodes} 与
      * {@code RoleService.permissionCodesOfRoles} 都走它，后者的唯一调用方是 NHI 委托主体装配，
      * 同样是 IAM 自身的授权判定。因此 {@code appId} 必须是显式入参——
-     * 出厂的 166 个权限点全在 {@link com.nexusiam.authz.support.AppScopes#PLATFORM_APP_ID} 这一档，
+     * 出厂的 158 个权限点全在 {@link com.nexusiam.authz.support.AppScopes#PLATFORM_APP_ID} 这一档，
      * 少一个应用维度过滤，租户为业务应用同步进来的同名权限码就会串进控制台鉴权。</p>
      *
      * <p>刻意用原始类型 {@code long}：漏传就是编译错误，而不是一个静默的 null。</p>

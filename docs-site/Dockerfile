@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # 多阶段构建：Node 编译出静态产物 → nginx 以非 root 提供静态站点。
 # 与 console/Dockerfile 同一模式，唯一区别是构建上下文为仓库根：
-# 手册内容恢复后仍要以 ?raw 从 docs/ 打进 bundle，因此保留 context: ..
-# 与下面的 COPY docs/，避免内容回归时再动 compose 与镜像。
+# 文档正文在 docs/ 下，由 vite 在构建期以 ?raw / ?url 读入 bundle，
+# 因此上下文必须包含 docs/，站点与仓库共用同一份内容。
 
 ARG NODE_IMAGE=node:22-alpine
 ARG NGINX_IMAGE=nginx:1.27-alpine
@@ -22,7 +22,7 @@ COPY docs-site/package.json docs-site/pnpm-lock.yaml docs-site/.npmrc /repo/docs
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 
-# 站点源码。docs/ 一并拷入是为手册内容恢复后 ?raw 导入直接就位，占位期不参与构建
+# 文档正文与图片：构建期由 import.meta.glob 读入，因此必须先进镜像
 COPY docs/ /repo/docs/
 COPY docs-site/ /repo/docs-site/
 # pnpm run build = tsc --noEmit && vite build：类型检查不过就不该产出镜像

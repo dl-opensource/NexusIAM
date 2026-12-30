@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "NexusIAM 产品文档网站：当前为占位页，手册内容待功能收尾后统一生成",
+  "description": "NexusIAM 文档站：构建期读取仓库根 docs/ 生成静态站点",
   "packageManager": "pnpm@10.34.5",
   "engines": {
     "node": ">=22.18",

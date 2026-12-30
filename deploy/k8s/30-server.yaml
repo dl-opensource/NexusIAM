@@ -86,7 +86,7 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/nexusiam
-          # 10 分钟启动预算。建表脚本（spring.sql.init，88 条 CREATE TABLE IF NOT EXISTS）跑在
+          # 10 分钟启动预算。建表脚本（spring.sql.init，89 条 CREATE TABLE IF NOT EXISTS）跑在
           # **端口绑定之前**，这段时间 /actuator/health 不可达，所以探针必须能等。
           # 本仓已无运行期迁移：启动期不再有加列 / 回填 / 建索引，大表 uuid 回填那种几分钟的 DDL
           # 已经不存在；这里的余量只是给慢环境兜底，不再是等 DDL 跑完的硬需求。

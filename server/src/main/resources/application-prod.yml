@@ -11,7 +11,7 @@ spring:
     cache: true
   sql:
     init:
-      # 保持 always：88 张表全是 CREATE TABLE IF NOT EXISTS，
+      # 保持 always：89 张表全是 CREATE TABLE IF NOT EXISTS，
       # 09_seed_reference.sql 的 8 条种子数据全部带 ON DUPLICATE KEY UPDATE 且都有对应唯一键，
       # 重复执行与多副本并发执行都是安全的。改成 never 则新库必须先手工跑脚本才能启动。
       mode: ${SQL_INIT_MODE:always}
