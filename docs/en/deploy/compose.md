@@ -42,7 +42,18 @@ docker compose up -d           # images already exist, so no build is triggered
 To switch to building locally, use `up -d --build`. The compose build context then points at `server/`, `console/` and the repository root, so the command has to be run inside the source tree.
 
 > [!WARNING]
-> `server`, `console` and `docs` each carry both an `image:` and a `build:` section. That means **when the image is not present locally, a bare `docker compose up -d` silently starts building from source** — it neither fails nor pulls from the registry. Anyone who changes the `SERVER_IMAGE` tag without pulling first hits this: the build runs for fifteen minutes and produces an image with the official tag but locally compiled contents, which every later `up -d` without a `pull` then keeps reusing. Always deploy in the order `pull` → `up -d`; confirm the source with `docker inspect --format='{{.RepoDigests}}' nexusiam-server` — an `@sha256:` entry means it came from the registry.
+> `server`, `console` and `docs` each carry both an `image:` and a `build:` section, so what `up -d` actually does depends on what is available locally and in the registry:
+>
+> | Condition | Behaviour |
+> | --- | --- |
+> | Image present locally | Used as is — neither pulled nor built |
+> | Image absent locally, resolvable in the registry | Pulled |
+> | Image absent locally and not resolvable (namespace never published, no network, login required) | **Silently falls back to building from source** |
+> | Explicit `--build` | Always builds |
+>
+> The third row is the one to watch: the build does not fail loudly. It runs for fifteen minutes and produces an image carrying the official tag with locally compiled contents, which every later `up -d` without a `pull` keeps reusing. This has happened here before: the v1.0.0 default namespace `nexusiam/` was never published, so the pull always failed and everybody built locally; after the switch to `devloom0/` the same command pulls instead.
+>
+> Always deploy in the order `pull` → `up -d`. To confirm where an image came from, run `docker inspect --format='{{.RepoDigests}}' nexusiam-server`: an `@sha256:` entry means it was pulled from the registry, an empty value means it was built locally.
 
 ## The full stack
 
