@@ -27,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/
 > [!NOTE]
 > 上面的地址固定在 `main`，取到的只是编排逻辑本身。镜像与配置文件另有来源：脚本会先解析最近一次发布（查询 GitHub Releases 的 latest，退回时取仓库标签列表的首项），再从**那个标签**下载 `docker-compose.yml` 与 `.env.example`，镜像标签用 `latest`。因此一次安装拿到的三份产物始终同源于同一次发布，全程无需填写版本。
 >
-> 解析失败（`api.github.com` 不可达或仓库尚未发布过）时部署文件退回 `main` 并输出告警，此时镜像与文件的同源性不再有保障——这是脚本唯一会改变行为的异常分支。
+> 解析失败时部署文件退回 `main` 并输出告警，此时镜像与文件的同源性不再有保障——这是脚本唯一会改变行为的异常分支。三种原因会造成解析失败：`api.github.com` 不可达、仓库尚未发布过，以及共享出口 IP 触发匿名调用限流（GitHub 对未认证请求限 60 次/小时/来源 IP，办公网与代理出口容易撞上）。遇到该告警时补一个 `--version <ver>` 重新执行即可精确锁定一次发布。
 
 ## 参数
 

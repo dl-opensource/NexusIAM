@@ -19,8 +19,9 @@ import java.util.Optional;
  * 离线 IP 地理定位（ip2region 3.x）。xdb 一次性读入内存，BufferCache 策略下单实例原生并发安全，
  * 无需每线程 Searcher 或加锁；代价是 xdb 约 10MB 常驻内存。
  *
- * <p>数据文件不打入 jar：外部路径优先（生产可热更新 xdb），classpath 仅作本地开发兜底；
- * 两者皆缺时本解析器停用并记录 WARN，行为回落为仅使用信誉库 geo_country，不使启动失败。</p>
+ * <p>xdb 随 {@code src/main/resources/geo/} 打入 jar，因此开箱即可定位；{@code IP2REGION_XDB_PATH}
+ * 指向的外部文件优先，便于换库或更新数据集而不必重新构建镜像。两者皆缺时本解析器停用并
+ * 记录 WARN，行为回落为仅使用信誉库 geo_country，不使启动失败。</p>
  *
  * <p>仅装配 v4 配置：IPv6 查询返回 null，交由 {@link GeoLocationService} 回落链处理，
  * 与 IPv6 显示未知地区的既有数据源边界一致。</p>
