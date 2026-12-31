@@ -6,7 +6,7 @@
 
 **Self-hosted identity and access management for humans, services and agents.**
 
-[Documentation](https://doc.nxi.devloom.cn) · [Quick start](https://doc.nxi.devloom.cn/#/start/quickstart) · [Architecture](https://doc.nxi.devloom.cn/#/start/architecture) · [Report an issue](https://github.com/dl-opensource/NexusIAM/issues)
+[Documentation](https://doc.nxi.devloom.cn) · [Live demo](https://demo.nxi.devloom.cn) · [Quick start](https://doc.nxi.devloom.cn/#/start/quickstart) · [Architecture](https://doc.nxi.devloom.cn/#/start/architecture) · [Report an issue](https://github.com/dl-opensource/NexusIAM/issues)
 
 English | [简体中文](README.zh-CN.md)
 
@@ -308,7 +308,7 @@ cd ../docs-site && corepack pnpm install && corepack pnpm build
 | `console/` | React + Ant Design console, portal and login pages |
 | `docs/` | Documentation source and images |
 | `docs-site/` | Static documentation site built from `docs/` |
-| `deploy/` | Compose files, Kubernetes manifests, nginx configuration, environment template |
+| `deploy/` | Compose files, Kubernetes manifests, Helm chart, nginx configuration, environment template |
 
 ## Tests
 

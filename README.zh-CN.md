@@ -6,7 +6,7 @@
 
 **面向人类、服务与智能体的自托管身份与访问管理平台。**
 
-[文档站](https://doc.nxi.devloom.cn) · [快速开始](https://doc.nxi.devloom.cn/#/start/quickstart) · [系统架构](https://doc.nxi.devloom.cn/#/start/architecture) · [问题反馈](https://github.com/dl-opensource/NexusIAM/issues)
+[文档站](https://doc.nxi.devloom.cn) · [在线演示](https://demo.nxi.devloom.cn) · [快速开始](https://doc.nxi.devloom.cn/#/start/quickstart) · [系统架构](https://doc.nxi.devloom.cn/#/start/architecture) · [问题反馈](https://github.com/dl-opensource/NexusIAM/issues)
 
 [English](README.md) | 简体中文
 
@@ -281,7 +281,7 @@ cd ../docs-site && corepack pnpm install && corepack pnpm build
 | `console/` | React + Ant Design 控制台、门户与登录页 |
 | `docs/` | 文档正文与图片 |
 | `docs-site/` | 由 `docs/` 构建的静态文档站 |
-| `deploy/` | Compose 文件、Kubernetes 清单、网关配置与环境变量模板 |
+| `deploy/` | Compose 文件、Kubernetes 清单与 Helm 图表、网关配置与环境变量模板 |
 
 ## 测试
 

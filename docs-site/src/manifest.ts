@@ -7,7 +7,26 @@
  *
  * 页面标题在这里定义而不是从 Markdown 的一级标题推导：侧边栏需要比正文标题更短的措辞，
  * 例如正文写「非人类身份（服务账号 / API 密钥 / Agent）」，目录只放「非人类身份」。
+ * 英文版目录取英文镜像自己的标题（见 `content.ts` 的 `en` 字段）：没有译文的页面必须
+ * 在目录里显示中文标题，否则目录会宣称自己是英文站点。
+ *
+ * 这里的 `title` 与 `TOP_LINKS` 是中文档位取值；界面其余文案（分组标题、顶栏标签）
+ * 按 `GroupKey` / `TopKey` 穷举在 `i18n.ts`，漏配会编译失败。
  */
+
+/**
+ * 分组键的联合类型：`i18n.ts` 的分组标题表按它穷举，新增分组时漏配文案会直接编译失败，
+ * 而不是在界面上退回中文标题。
+ */
+export type GroupKey =
+  | 'start'
+  | 'console'
+  | 'brand'
+  | 'protocols'
+  | 'dev'
+  | 'deploy'
+  | 'security'
+  | 'guide';
 
 export interface NavItem {
   /** 相对 `docs/` 的 Markdown 路径，不带扩展名，同时就是站点路由。 */
@@ -16,12 +35,16 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  key: string;
+  key: GroupKey;
+  /** 中文标题：manifest 只描述结构，界面文案一律在 `i18n.ts`。此处保留一份是为了在
+   *  语言表缺失时有可读的兜底，而不是让目录出现空白。 */
   title: string;
   items: NavItem[];
 }
 
 export const SITE = {
+  /** 公开演示实例；数据定期清空，不要在里面输入真实凭据。 */
+  demo: 'https://demo.nxi.devloom.cn',
   name: 'NexusIAM',
   latinName: 'NexusIAM',
   tagline: '统一身份与访问管理',
@@ -127,11 +150,14 @@ export const NAV: NavGroup[] = [
   },
 ];
 
+/** 顶栏导航键，同样由 `i18n.ts` 出文案。 */
+export type TopKey = 'home' | 'docs' | 'console' | 'protocols' | 'deploy';
+
 /** 顶栏导航：只放入口，目录细节交给侧边栏。 */
-export const TOP_LINKS: { label: string; href: string; route?: string }[] = [
-  { label: '首页', href: '#/', route: '' },
-  { label: '文档', href: '#/start/overview', route: 'start/overview' },
-  { label: '控制台', href: '#/console/shell', route: 'console/shell' },
-  { label: '协议', href: '#/protocols/oidc', route: 'protocols/oidc' },
-  { label: '部署', href: '#/deploy/compose', route: 'deploy/compose' },
+export const TOP_LINKS: { key: TopKey; href: string; route?: string }[] = [
+  { key: 'home', href: '#/', route: '' },
+  { key: 'docs', href: '#/start/overview', route: 'start/overview' },
+  { key: 'console', href: '#/console/shell', route: 'console/shell' },
+  { key: 'protocols', href: '#/protocols/oidc', route: 'protocols/oidc' },
+  { key: 'deploy', href: '#/deploy/compose', route: 'deploy/compose' },
 ];

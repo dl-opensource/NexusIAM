@@ -20,6 +20,13 @@
       content="面向人类、服务与智能体的开源身份与访问管理平台：单进程多租户，协议完整，审计可自证。"
     />
     <meta property="og:locale" content="zh_CN" />
+    <!--
+      站点支持 zh-CN / en-US 两种界面语言，正文按页面有无英文镜像回退。
+      首屏这份是中文档的取值；i18n.ts 在运行时按当前档位替换 lang 属性、title、
+      description 与下面这些 og/twitter 标签，og:locale:alternate 两条始终声明两种可选语言。
+    -->
+    <meta property="og:locale:alternate" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:url" content="https://doc.nxi.devloom.cn/" />
     <!-- 分享卡由 public/og.png 提供：1200×630，取真实控制台截图，不是另画一张宣传图。 -->
     <meta property="og:image" content="https://doc.nxi.devloom.cn/og.png" />

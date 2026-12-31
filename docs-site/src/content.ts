@@ -6,21 +6,42 @@
  *
  * 目录结构、分组与排序由 `manifest.ts` 决定，本文件只负责装载与索引：
  * manifest 里遗漏的文件会被追加到末尾的「未归类」，而不是静默丢失。
+ *
+ * 英文版按镜像目录约定放在 `docs/en/<route>.md`（路由与中文页一一对应），装载成对应页面的
+ * `en` 字段，而不是当成一篇新文档。选镜像而不是 front matter，是因为 front matter 要动
+ * 每一篇中文正文才能声明译文在哪，而镜像目录在 GitHub 上是能直接点开读完的独立文件。
+ * 约定细节与投稿方式见 `docs/guide/development.md`。
  */
-import { NAV } from './manifest';
+import { NAV, type GroupKey } from './manifest';
+import type { Lang } from './i18n';
+
+/** 英文镜像目录的前缀；出现在这里的路径不会成为独立页面。 */
+const EN_PREFIX = 'docs/en/';
+
+/** 一篇文档在某种语言下的取值。 */
+export interface DocText {
+  title: string;
+  desc: string;
+  /** 去掉 front matter 与一级标题的正文。 */
+  raw: string;
+  /** 仓库内路径，用于「在 GitHub 上编辑」链接与图片寻址。 */
+  file: string;
+}
 
 export interface DocPage {
-  /** 站点路由，形如 `start/overview`。 */
+  /** 站点路由，形如 `start/overview`；路由本身不带语言，语言由档位与镜像文件决定。 */
   route: string;
   /** 仓库内路径，用于「在 GitHub 上编辑」链接。 */
   file: string;
   title: string;
   desc: string;
   raw: string;
-  groupKey: string;
+  groupKey: GroupKey | 'other';
   groupTitle: string;
   /** 该页在全文顺序中的下标，用于上一页/下一页。 */
   index: number;
+  /** 英文镜像 `docs/en/<route>.md`；没有则为 undefined，英文档下回退中文正文。 */
+  en?: DocText;
 }
 
 const RAW_FILES = import.meta.glob('../../docs/**/*.md', {
@@ -64,23 +85,24 @@ function derive(raw: string): { title: string; desc: string; body: string } {
   return { title, desc: (para || '').replace(/[*`_[\]()]/g, '').slice(0, 120), body: stripped };
 }
 
-interface Loaded {
-  route: string;
-  file: string;
-  title: string;
-  desc: string;
-  raw: string;
+function load(file: string, text: string): DocText {
+  const { title, desc, body } = derive(text);
+  return { title, desc, raw: body, file };
 }
 
-const LOADED = new Map<string, Loaded>();
+const LOADED = new Map<string, DocText>();
+/** 英文镜像按去掉 `en/` 的路由归档。 */
+const EN_LOADED = new Map<string, DocText>();
 
 for (const [modulePath, text] of Object.entries(RAW_FILES)) {
   const file = toKey(modulePath);
   // docs/README.md 是 GitHub 浏览目录时的说明页，不是站点文档
   if (file === 'docs/README.md') continue;
-  const route = file.replace(/^docs\//, '').replace(/\.md$/, '');
-  const { title, desc, body } = derive(text);
-  LOADED.set(route, { route, file, title, desc, raw: body });
+  if (file.startsWith(EN_PREFIX)) {
+    EN_LOADED.set(file.slice(EN_PREFIX.length).replace(/\.md$/, ''), load(file, text));
+    continue;
+  }
+  LOADED.set(file.replace(/^docs\//, '').replace(/\.md$/, ''), load(file, text));
 }
 
 const UNGROUPED = '未归类';
@@ -99,10 +121,12 @@ for (const group of NAV) {
     seen.add(item.path);
     PAGES.push({
       ...loaded,
+      route: item.path,
       title: item.title || loaded.title,
       groupKey: group.key,
       groupTitle: group.title,
       index: PAGES.length,
+      en: EN_LOADED.get(item.path),
     });
   }
 }
@@ -110,7 +134,14 @@ for (const group of NAV) {
 for (const [route, loaded] of LOADED) {
   if (seen.has(route)) continue;
   console.warn(`[docs] 文档未进入导航：docs/${route}.md`);
-  PAGES.push({ ...loaded, groupKey: 'other', groupTitle: UNGROUPED, index: PAGES.length });
+  PAGES.push({ ...loaded, route, groupKey: 'other', groupTitle: UNGROUPED, index: PAGES.length });
+}
+
+// 镜像文件必须挂在已存在的中文页上：路由由中文树定义，孤立的译文永远进不了站点。
+for (const route of EN_LOADED.keys()) {
+  if (!LOADED.has(route)) {
+    console.warn(`[docs] 英文镜像没有对应的中文文档：${EN_PREFIX}${route}.md`);
+  }
 }
 
 export const PAGES_BY_ROUTE = new Map(PAGES.map((page) => [page.route, page]));
@@ -119,9 +150,38 @@ export function findPage(route: string): DocPage | undefined {
   return PAGES_BY_ROUTE.get(route);
 }
 
+export const PAGE_COUNT = PAGES.length;
+
+/** 已有英文镜像的页面数，用于回退提示里的进度，不写死在文案里。 */
+export const TRANSLATED_COUNT = PAGES.filter((page) => page.en).length;
+
+/** 第一个有英文镜像的路由，回退提示的跳转目标。 */
+export const FIRST_TRANSLATED_ROUTE =
+  PAGES.find((page) => page.en)?.route ?? PAGES[0]?.route ?? '';
+
+/** 该页在给定档位下是否有自己的译文（中文档恒为真）。 */
+export function hasVariant(page: DocPage, lang: Lang): boolean {
+  return lang === 'zh-CN' || !!page.en;
+}
+
+/** 取该档位应当渲染的那份正文；英文缺失时回退中文，绝不给空白页或 404。 */
+export function contentOf(page: DocPage, lang: Lang): DocText {
+  return lang === 'en-US' && page.en ? page.en : page;
+}
+
+/**
+ * 目录、面包屑与翻页用的标题。
+ *
+ * 中文档取 manifest 的短标题（目录措辞）；英文档取英文镜像自己的标题，
+ * 没有镜像的页面继续显示中文标题——目录不能替一篇中文正文声称自己是英文页。
+ */
+export function titleOf(page: DocPage, lang: Lang): string {
+  return lang === 'en-US' && page.en ? page.en.title : page.title;
+}
+
 /** 该文档在仓库内的目录，用于解析正文里的相对路径。 */
-export function dirOf(page: DocPage): string {
-  return page.file.slice(0, page.file.lastIndexOf('/'));
+export function dirOf(text: DocText): string {
+  return text.file.slice(0, text.file.lastIndexOf('/'));
 }
 
 export const GITHUB_FILE_BASE =

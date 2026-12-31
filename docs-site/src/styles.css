@@ -467,6 +467,45 @@ img {
   animation: icon-in var(--dur-2) var(--ease-out);
 }
 
+/*
+ * 语言开关：两档并列的短自称（中 / EN），容器尺寸与 icon-btn 对齐，
+ * 免得切换档位时顶栏宽度跳动。取值全部走令牌，不出现临时字面量。
+ */
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-0);
+  padding: var(--s-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-soft);
+}
+
+.lang-opt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--s-6);
+  height: var(--s-5);
+  padding: 0 var(--s-1);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+
+.lang-opt:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.lang-opt[data-active='true'] {
+  background: var(--bg-elevated);
+  color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+
 .body-grid {
   flex: 1;
   display: grid;
@@ -594,6 +633,17 @@ img {
   color: var(--faint);
 }
 
+/* 英文档下未翻译条目的角标：目录先把「这一页会显示中文」说在明处 */
+.nav-item .lang-tag {
+  margin-left: var(--s-2);
+  padding: 0 var(--s-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  color: var(--faint);
+}
+
 /* ============================== 右侧目录 ============================== */
 
 .toc {
@@ -676,6 +726,91 @@ img {
 
 .breadcrumb .current {
   color: var(--text-2);
+}
+
+/* 英文档下的回退告示：正文是中文这件事要说在标题之前，而不是藏在语言开关里 */
+.lang-notice {
+  display: flex;
+  gap: var(--s-3);
+  margin: 0 0 var(--s-5);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--note);
+  border-radius: var(--r-sm);
+  background: var(--bg-soft);
+  animation: fade-in var(--dur-2) var(--ease-out);
+}
+
+.lang-notice-icon {
+  display: inline-flex;
+  flex: none;
+  margin-top: var(--s-1);
+  color: var(--note);
+}
+
+.lang-notice-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.lang-notice-title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.lang-notice-body {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.lang-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin-top: var(--s-1);
+}
+
+.notice-btn {
+  display: inline-flex;
+  align-items: center;
+  height: var(--s-6);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-elevated);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  color: var(--text);
+  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.notice-btn:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+
+.notice-btn:active {
+  transform: scale(0.98);
+}
+
+.notice-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.notice-link:hover {
+  color: var(--brand);
 }
 
 /* 排版 */
@@ -1181,6 +1316,14 @@ img {
 
 .hero h1 .grad {
   color: var(--brand);
+}
+
+/*
+ * 拉丁字形在同样号下比汉字宽得多：英文档位把主标语降一级，
+ * 两行的断行位置与中文档一致，不靠临时字号救版式。
+ */
+html[lang|='en'] .hero h1 {
+  font-size: var(--fs-6xl);
 }
 
 .hero-sub {

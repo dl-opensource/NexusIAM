@@ -8,10 +8,14 @@
  *
  * 原文中的裸 HTML 一律转义后再进 DOM：文档站接受社区贡献，`<img onerror=...>` 这类写法
  * 不能变成可执行内容。
+ *
+ * 注入的界面措辞（复制按钮、提示块标题、锚点标签）按传入档位取自 `i18n.ts`；正文本身说哪种
+ * 语言由 `content.ts` 选的镜像文件决定，两者无关，所以中文正文回退展示时按钮仍是英文。
  */
 import { marked } from 'marked';
 import { highlight } from './highlight';
 import { docImage } from './assets';
+import { DEFAULT_LANG, UI, type Lang } from './i18n';
 
 marked.setOptions({ gfm: true, breaks: false });
 
@@ -26,14 +30,8 @@ export interface RenderedDoc {
   toc: TocItem[];
 }
 
-const CALLOUTS: Record<string, string> = {
-  note: '说明',
-  tip: '建议',
-  important: '注意',
-  warning: '警告',
-  caution: '风险',
-};
-
+/** 原文里的 `[!WARNING]` 之类标记只给出类型，提示块标题属于界面文案：它在 `i18n.ts` 里按档位取，
+ *  因此英文页面不需要重复写一遍标签，中文页面回退展示时也能读出正确的严重级别措辞。 */
 const COPY_ICON =
   '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 
@@ -79,10 +77,13 @@ const isDangerous = (href: string): boolean => /^(?:javascript|data|vbscript):/i
  * 渲染一篇文档。
  *
  * @param raw     已去掉 front matter 与一级标题的正文
- * @param docDir  该文档在仓库内的目录，形如 `docs/start`，用于解析相对路径
+ * @param docDir  该文档在仓库内的目录，形如 `docs/start` 或 `docs/en/start`，用于解析相对路径
  * @param route   该文档的站点路由，用于生成页内与跨页锚点
+ * @param lang    界面档位，决定复制按钮、提示块标题与锚点无障碍标签的措辞
  */
-export function renderDoc(raw: string, docDir: string, route: string): RenderedDoc {
+export function renderDoc(raw: string, docDir: string, route: string, lang: Lang = DEFAULT_LANG): RenderedDoc {
+  const copy = UI[lang].doc;
+  const callouts: Record<string, string> = copy.callouts;
   const container = document.createElement('div');
   container.innerHTML = marked.parse(raw, { async: false, renderer }) as string;
 
@@ -96,7 +97,7 @@ export function renderDoc(raw: string, docDir: string, route: string): RenderedD
     const anchor = document.createElement('a');
     anchor.className = 'hanchor';
     anchor.href = `#/${route}#${id}`;
-    anchor.setAttribute('aria-label', `定位到「${text}」`);
+    anchor.setAttribute('aria-label', copy.anchorTo(text));
     anchor.textContent = '#';
     heading.appendChild(anchor);
     if (heading.tagName !== 'H4') {
@@ -120,7 +121,7 @@ export function renderDoc(raw: string, docDir: string, route: string): RenderedD
     block.className = 'code-block';
     block.innerHTML =
       `<div class="code-head"><span class="code-lang">${escapeHtml(lang || 'text')}</span>` +
-      `<button type="button" class="code-copy" data-role="copy">${COPY_ICON}<span>复制</span></button></div>` +
+      `<button type="button" class="code-copy" data-role="copy">${COPY_ICON}<span>${escapeHtml(copy.copy)}</span></button></div>` +
       `<pre><code>${highlight(source, lang)}</code></pre>`;
     pre.replaceWith(block);
   }
@@ -129,7 +130,7 @@ export function renderDoc(raw: string, docDir: string, route: string): RenderedD
     const first = quote.querySelector('p');
     const mark = /^\[!(\w+)\]\s*/.exec(first?.textContent ?? '');
     const type = mark ? mark[1].toLowerCase() : '';
-    const label = CALLOUTS[type];
+    const label = callouts[type];
     if (!first || !label) continue;
     first.textContent = (first.textContent ?? '').slice(mark![0].length);
 
@@ -191,9 +192,11 @@ export function renderDoc(raw: string, docDir: string, route: string): RenderedD
     }
     if (href.startsWith('#') || !href.includes('.md')) continue;
     const [filePart, anchorPart] = href.split('#');
-    const target = normalize(docDir, filePart)
-      .replace(/^docs\//, '')
-      .replace(/\.md$/, '');
+    const key = normalize(docDir, filePart).replace(/\.md$/, '');
+    // 英文镜像内部的相对链接落在 `docs/en/` 下：路由不带语言，档位由 `content.ts` 决定，
+    // 因此这里剥掉前缀还原成 canonical 路由。译文之间互链写在镜像内（GitHub 上读到英文），
+    // 指向没有译文的页面则直接指向中文树，剥前缀与剥 `docs/` 的结果相同。
+    const target = key.startsWith('docs/en/') ? key.slice('docs/en/'.length) : key.replace(/^docs\//, '');
     link.href = `#/${target}${anchorPart ? `#${anchorPart}` : ''}`;
   }
 

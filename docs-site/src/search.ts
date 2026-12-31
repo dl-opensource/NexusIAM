@@ -6,12 +6,20 @@
  *
  * 打分：标题命中权重最高，其次是小节标题与摘要，正文按出现次数累计；多词之间取交集，
  * 任一词完全不命中则该页不参与结果。
+ *
+ * 索引按档位各建一份并缓存：英文档下已翻译的页面用英文镜像建条目，未翻译的页面正文本就是
+ * 中文，索引也只能是中文——这正是「搜得到看到的东西」。因此英文档里检索英文词不会因索引
+ * 含中文内容而报错，只是命中的是那些尚未翻译页面的原文关键词。
  */
-import { PAGES, type DocPage } from './content';
+import { contentOf, PAGES, titleOf, type DocPage } from './content';
+import type { Lang } from './i18n';
+import type { GroupKey } from './manifest';
 
 export interface Hit {
   route: string;
   title: string;
+  groupKey: GroupKey | 'other';
+  /** manifest 里的中文组名，语言表缺配时的兜底。 */
   groupTitle: string;
   anchor?: string;
   snippet: string;
@@ -23,9 +31,10 @@ interface Entry {
   title: string;
   headings: { id: string; text: string }[];
   text: string;
+  desc: string;
 }
 
-let index: Entry[] | null = null;
+let index: { lang: Lang; entries: Entry[] } | null = null;
 
 /** 去掉代码围栏、行内标记与链接语法，只留可检索的自然语言。 */
 function toPlainText(markdown: string): string {
@@ -42,23 +51,37 @@ function toPlainText(markdown: string): string {
     .trim();
 }
 
-function buildIndex(): Entry[] {
-  if (index) return index;
-  index = PAGES.map((page) => {
-    const headings = Array.from(page.raw.matchAll(/^#{2,4}\s+(.+)$/gm)).map((m) => {
-      const text = m[1].trim();
-      return {
-        id:
-          text
-            .toLowerCase()
-            .replace(/\s+/g, '-')
-            .replace(/[^\p{L}\p{N}-]/gu, '') || 'section',
-        text,
-      };
+function headingId(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^\p{L}\p{N}-]/gu, '') || 'section'
+  );
+}
+
+function buildIndex(lang: Lang): Entry[] {
+  if (index && index.lang === lang) return index.entries;
+  const entries = PAGES.map((page) => {
+    const text = contentOf(page, lang);
+    const headings = Array.from(text.raw.matchAll(/^#{2,4}\s+(.+)$/gm)).map((m) => {
+      const title = m[1].trim();
+      return { id: headingId(title), text: title };
     });
-    return { page, title: page.title.toLowerCase(), headings, text: toPlainText(page.raw).toLowerCase() };
+    // 英文档下把中文标题并进检索串：从 GitHub 或搜索结果里带着中文题名过来的用户
+    // 仍然能命中同一篇，代价只是每页多几个字符。
+    const shown = titleOf(page, lang);
+    const title = lang === 'en-US' && page.en ? `${shown} ${page.title}` : shown;
+    return {
+      page,
+      title: title.toLowerCase(),
+      headings,
+      text: toPlainText(text.raw).toLowerCase(),
+      desc: text.desc.toLowerCase(),
+    };
   });
-  return index;
+  index = { lang, entries };
+  return entries;
 }
 
 function snippetAround(text: string, term: string): string {
@@ -89,15 +112,16 @@ export function markSegments(text: string, terms: string[]): { text: string; hit
   return out;
 }
 
-export function search(query: string, limit = 12): Hit[] {
+export function search(query: string, lang: Lang, limit = 12): Hit[] {
   const terms = Array.from(new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean)));
-  const entries = buildIndex();
+  const entries = buildIndex(lang);
   if (terms.length === 0) {
     return entries.slice(0, limit).map(({ page }) => ({
       route: page.route,
-      title: page.title,
+      title: titleOf(page, lang),
+      groupKey: page.groupKey,
       groupTitle: page.groupTitle,
-      snippet: page.desc,
+      snippet: contentOf(page, lang).desc,
       score: 0,
     }));
   }
@@ -109,7 +133,7 @@ export function search(query: string, limit = 12): Hit[] {
     for (const term of terms) {
       const inTitle = entry.title.includes(term);
       const heading = entry.headings.find((h) => h.text.toLowerCase().includes(term));
-      const inDesc = entry.page.desc.toLowerCase().includes(term);
+      const inDesc = entry.desc.includes(term);
       const count = entry.text.split(term).length - 1;
       if (!inTitle && !heading && !inDesc && count === 0) {
         matched = false;
@@ -125,7 +149,8 @@ export function search(query: string, limit = 12): Hit[] {
     );
     hits.push({
       route: entry.page.route,
-      title: entry.page.title,
+      title: titleOf(entry.page, lang),
+      groupKey: entry.page.groupKey,
       groupTitle: entry.page.groupTitle,
       anchor: terms.map((t) => entry.headings.find((h) => h.text.toLowerCase().includes(t))).find(Boolean)?.id,
       snippet: snippetAround(entry.text, primary),

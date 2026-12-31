@@ -3,9 +3,15 @@
  *
  * 侧边目录在 1023px 以下变成抽屉，页内目录在 1439px 以下隐藏——
  * 断点取值与 `styles.css` 的媒体查询一一对应，改一处要同时改另一处。
+ *
+ * 措辞一律来自 `i18n.ts`。目录条目的标题却来自 `content.ts`：某一页有没有英文译文是
+ * 内容事实，不是界面文案。没有译文的条目在英文档下照旧显示中文标题并挂角标，
+ * 目录不会把一篇中文正文包装成英文页面。
  */
 import { useEffect, useState } from 'react';
+import { findPage, PAGE_COUNT, titleOf, TRANSLATED_COUNT } from '../content';
 import { NAV, SITE, TOP_LINKS } from '../manifest';
+import { groupLabel, LANGS, LANG_NAMES, setLang, UI, useLang } from '../i18n';
 import { routeHref } from '../router';
 import { applyMode, currentMode, toggleMode } from '../theme';
 import { Chevron, Github, Mark, Menu, Moon, SearchIcon, Sun, External } from './Icons';
@@ -23,6 +29,37 @@ function readCollapsed(): string[] {
   }
 }
 
+/**
+ * 语言开关。
+ *
+ * 两个档位各自显示自己的名字（`中` / `EN`），不给当前档位加译名：需要切换语言的人
+ * 未必认得另一种语言的拉丁字母自称。悬停提示带已翻译页数，进度在切换前就可见，
+ * 不至于切过去才发现目录里半数还是中文。
+ */
+export function LangSwitch() {
+  const lang = useLang();
+  const ui = UI[lang];
+  const progress = ui.doc.notice.count(TRANSLATED_COUNT, PAGE_COUNT);
+
+  return (
+    <div className="lang-switch" role="group" aria-label={ui.top.language}>
+      {LANGS.map((code) => (
+        <button
+          key={code}
+          className="lang-opt"
+          type="button"
+          data-active={code === lang}
+          aria-pressed={code === lang}
+          title={code === 'en-US' ? `${LANG_NAMES[code]} · ${progress}` : LANG_NAMES[code]}
+          onClick={() => setLang(code)}
+        >
+          {code === 'zh-CN' ? '中' : 'EN'}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Header({
   route,
   onOpenSearch,
@@ -32,11 +69,13 @@ export function Header({
   onOpenSearch: () => void;
   onToggleSidebar: () => void;
 }) {
+  const lang = useLang();
+  const ui = UI[lang];
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark');
 
   return (
     <header className="topbar">
-      <button className="icon-btn menu-btn" type="button" onClick={onToggleSidebar} aria-label="打开目录">
+      <button className="icon-btn menu-btn" type="button" onClick={onToggleSidebar} aria-label={ui.top.openSidebar}>
         <Menu size={19} />
       </button>
 
@@ -50,11 +89,11 @@ export function Header({
       <nav className="topbar-nav">
         {TOP_LINKS.map((link) => (
           <a
-            key={link.label}
+            key={link.key}
             href={link.href}
             aria-current={link.route === route ? 'page' : undefined}
           >
-            {link.label}
+            {ui.top.links[link.key]}
           </a>
         ))}
       </nav>
@@ -63,16 +102,29 @@ export function Header({
 
       <button className="search-trigger" type="button" onClick={onOpenSearch}>
         <SearchIcon size={15} />
-        <span>搜索文档</span>
+        <span>{ui.top.search}</span>
         <span className="kbd">Ctrl K</span>
       </button>
+
+      <LangSwitch />
+
+      <a
+        className="icon-btn"
+        href={SITE.demo}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={ui.top.demo}
+        title={ui.top.demo}
+      >
+        <External size={19} />
+      </a>
 
       <a
         className="icon-btn"
         href={SITE.repo}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="GitHub 仓库"
+        aria-label={ui.top.github}
         title="GitHub"
       >
         <Github size={19} />
@@ -81,7 +133,7 @@ export function Header({
       <button
         className="icon-btn theme-toggle"
         type="button"
-        aria-label={dark ? '切换到亮色' : '切换到暗色'}
+        aria-label={dark ? ui.top.toLight : ui.top.toDark}
         onClick={() => setDark(toggleMode() === 'dark')}
       >
         {dark ? <Sun size={18} /> : <Moon size={18} />}
@@ -99,6 +151,8 @@ export function Sidebar({
   open: boolean;
   onNavigate: () => void;
 }) {
+  const lang = useLang();
+  const ui = UI[lang];
   const [collapsed, setCollapsed] = useState<string[]>(readCollapsed);
   const activeGroup = NAV.find((group) => group.items.some((item) => item.path === route))?.key;
 
@@ -125,21 +179,31 @@ export function Sidebar({
                 )
               }
             >
-              <span>{group.title}</span>
+              <span>{groupLabel(lang, group.key, group.title)}</span>
               <Chevron size={14} className="chevron" />
             </button>
             <div className="nav-items">
-              {group.items.map((item) => (
-                <a
-                  key={item.path}
-                  className="nav-item"
-                  href={routeHref(item.path)}
-                  aria-current={item.path === route ? 'page' : undefined}
-                  onClick={onNavigate}
-                >
-                  {item.title}
-                </a>
-              ))}
+              {group.items.map((item) => {
+                const page = findPage(item.path);
+                // 没有英文镜像的页面在英文档下保留中文标题：目录说的是这一页实际会显示什么。
+                const untranslated = lang === 'en-US' && !page?.en;
+                return (
+                  <a
+                    key={item.path}
+                    className="nav-item"
+                    href={routeHref(item.path)}
+                    aria-current={item.path === route ? 'page' : undefined}
+                    onClick={onNavigate}
+                  >
+                    {page ? titleOf(page, lang) : item.title}
+                    {untranslated ? (
+                      <span className="lang-tag" title={ui.sidebar.untranslatedTip}>
+                        {ui.sidebar.untranslatedTag}
+                      </span>
+                    ) : null}
+                  </a>
+                );
+              })}
             </div>
           </div>
         );
@@ -149,12 +213,13 @@ export function Sidebar({
 }
 
 export function Toc({ items, active }: { items: { id: string; level: number; text: string }[]; active: string }) {
+  const ui = UI[useLang()];
   if (items.length === 0) return null;
   const route = window.location.hash.replace(/^#\/?/, '').split('#')[0];
 
   return (
     <aside className="toc">
-      <div className="toc-title">本页目录</div>
+      <div className="toc-title">{ui.toc.title}</div>
       {items.map((item) => (
         <a
           key={item.id}
@@ -174,22 +239,23 @@ export function Scrim({ open, onClose }: { open: boolean; onClose: () => void })
 }
 
 export function SiteFooter() {
+  const ui = UI[useLang()];
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
         <span>
-          {SITE.name} 文档站 · {SITE.licence}
+          {ui.footer.site} · {SITE.licence}
         </span>
         <nav>
           <a href={SITE.repo} target="_blank" rel="noopener noreferrer">
-            源码仓库
+            {ui.footer.repo}
           </a>
           <a href={SITE.issues} target="_blank" rel="noopener noreferrer">
-            问题反馈
+            {ui.footer.issues}
           </a>
-          <a href={`mailto:${SITE.securityMail}`}>安全披露</a>
+          <a href={`mailto:${SITE.securityMail}`}>{ui.footer.security}</a>
           <a href="#/guide/contributing">
-            参与贡献 <External size={12} />
+            {ui.footer.contribute} <External size={12} />
           </a>
         </nav>
       </div>

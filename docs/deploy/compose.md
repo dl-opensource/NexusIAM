@@ -108,6 +108,8 @@ docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
 
 `SPRING_DATASOURCE_URL` 一旦填写即完全接管连接串：不再拼接库名，也不会自动建库，需要先建好数据库与账号。
 
+Kubernetes 侧的等价开关是图表的 `datastore.bundled=false` 加 `external.*`，见[Kubernetes 部署](../deploy/kubernetes.md)。
+
 ## 本地开发
 
 ```bash

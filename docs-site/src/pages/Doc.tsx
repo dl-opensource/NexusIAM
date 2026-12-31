@@ -11,28 +11,66 @@
  * 不会变成脚本注入通道。
  */
 import { useEffect, useRef, useState } from 'react';
-import { GITHUB_FILE_BASE, PAGES, type DocPage } from '../content';
+import { GITHUB_FILE_BASE, FIRST_TRANSLATED_ROUTE, hasVariant, PAGE_COUNT, PAGES, titleOf, TRANSLATED_COUNT, type DocPage, type DocText } from '../content';
 import { NAV } from '../manifest';
+import { groupLabel, setLang, UI, useLang } from '../i18n';
 import { routeHref } from '../router';
 import type { RenderedDoc } from '../markdown';
-import { ArrowLeft, ArrowRight, External } from '../components/Icons';
+import { ArrowLeft, ArrowRight, External, Globe } from '../components/Icons';
 
 /** 复制成功态的停留时长：够看清一次确认，又不至于挡住下一次操作。 */
 const COPY_HOLD = 1600;
 
+/**
+ * 英文档下该页没有译文时的告示。
+ *
+ * 措辞只说事实：这一页还没有英译，下面看到的是中文原文。不粉饰成「英文版即将上线」，
+ * 也不把页面藏起来——藏起来会让读者以为自己走错了站，而 404 更是纯粹的倒退。
+ * 给出两个动作：把界面切回与内容一致的中文，或直接跳到已翻译的页面。
+ */
+function TranslationNotice() {
+  const ui = UI['en-US'];
+  return (
+    <div className="lang-notice" role="note">
+      <span className="lang-notice-icon" aria-hidden="true">
+        <Globe size={15} />
+      </span>
+      <div className="lang-notice-main">
+        <p className="lang-notice-title">{ui.doc.notice.title}</p>
+        <p className="lang-notice-body">
+          {ui.doc.notice.body} {ui.doc.notice.count(TRANSLATED_COUNT, PAGE_COUNT)}
+        </p>
+        <div className="lang-notice-actions">
+          <button className="notice-btn" type="button" onClick={() => setLang('zh-CN')}>
+            {ui.doc.notice.toChinese}
+          </button>
+          <a className="notice-link" href={`#/${FIRST_TRANSLATED_ROUTE}`}>
+            {ui.doc.notice.toTranslated} <ArrowRight size={13} />
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Doc({
   page,
+  text,
   rendered,
   onActive,
   anchor,
 }: {
   page: DocPage;
+  /** 当前档位实际渲染的那份正文，可能是中文回退。 */
+  text: DocText;
   rendered: RenderedDoc;
   onActive: (id: string) => void;
   /** 页内锚点，已由路由解码。标题 id 保留中日韩字符，自行切 location.hash 拿到的是
    *  percent-encoded 串，永远查不到元素，因此锚点只能从路由这一个真值来源取。 */
   anchor?: string;
 }) {
+  const lang = useLang();
+  const ui = UI[lang];
   const host = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -97,9 +135,9 @@ export function Doc({
         // data-copied 驱动着色与弹跳，文案同步改，两者一起回到初态。
         const label = trigger.querySelector('span');
         trigger.dataset.copied = 'true';
-        if (label) label.textContent = '已复制';
+        if (label) label.textContent = ui.doc.copied;
         window.setTimeout(() => {
-          if (label) label.textContent = '复制';
+          if (label) label.textContent = ui.doc.copy;
           delete trigger.dataset.copied;
         }, COPY_HOLD);
       })
@@ -113,16 +151,18 @@ export function Doc({
   return (
     <>
       <div className="article">
+        {lang === 'en-US' && !hasVariant(page, lang) ? <TranslationNotice /> : null}
+
         <nav className="breadcrumb">
-          <a href="#/">文档</a>
+          <a href="#/">{ui.doc.crumbRoot}</a>
           <span className="sep">/</span>
-          <span className="current">{group?.title ?? page.groupTitle}</span>
+          <span className="current">{group ? groupLabel(lang, group.key, group.title) : page.groupTitle}</span>
           <span className="sep">/</span>
-          <span>{page.title}</span>
+          <span>{titleOf(page, lang)}</span>
         </nav>
 
         <div className="prose">
-          <h1>{page.title}</h1>
+          <h1>{titleOf(page, lang)}</h1>
           <div ref={host} onClick={onClick} dangerouslySetInnerHTML={{ __html: rendered.html }} />
         </div>
 
@@ -130,9 +170,9 @@ export function Doc({
           {prev ? (
             <a href={routeHref(prev.route)} data-side="prev">
               <span className="dir">
-                <ArrowLeft size={13} /> 上一页
+                <ArrowLeft size={13} /> {ui.doc.prev}
               </span>
-              <span className="name">{prev.title}</span>
+              <span className="name">{titleOf(prev, lang)}</span>
             </a>
           ) : (
             <span hidden />
@@ -140,9 +180,9 @@ export function Doc({
           {next ? (
             <a href={routeHref(next.route)} data-side="next">
               <span className="dir">
-                下一页 <ArrowRight size={13} />
+                {ui.doc.next} <ArrowRight size={13} />
               </span>
-              <span className="name">{next.title}</span>
+              <span className="name">{titleOf(next, lang)}</span>
             </a>
           ) : (
             <span hidden />
@@ -150,10 +190,10 @@ export function Doc({
         </div>
 
         <div className="doc-footer">
-          <a href={`${GITHUB_FILE_BASE}${page.file}`} target="_blank" rel="noopener noreferrer">
-            在 GitHub 上编辑本页 <External size={12} />
+          <a href={`${GITHUB_FILE_BASE}${text.file}`} target="_blank" rel="noopener noreferrer">
+            {ui.doc.edit} <External size={12} />
           </a>
-          {copied ? <span className="copy-hint">已复制到剪贴板</span> : null}
+          {copied ? <span className="copy-hint">{ui.doc.copyHint}</span> : null}
         </div>
       </div>
     </>
@@ -161,13 +201,18 @@ export function Doc({
 }
 
 export function NotFound({ path }: { path: string }) {
+  const ui = UI[useLang()];
   return (
     <div className="article">
-      <h1 className="standalone-title">文档不存在</h1>
+      <h1 className="standalone-title">{ui.notFound.title}</h1>
       <p className="prose">
-        路由 <code>{path || '（空）'}</code> 没有对应的文档。从
-        <a href="#/start/overview"> 产品概览 </a>
-        开始，或使用 <kbd>Ctrl</kbd> <kbd>K</kbd> 搜索。
+        {ui.notFound.bodyBefore}
+        <code>{path || ui.notFound.emptyPath}</code>
+        {ui.notFound.bodyMiddle}
+        <a href="#/start/overview"> {ui.notFound.link} </a>
+        {ui.notFound.bodyAfter}
+        <kbd>Ctrl</kbd> <kbd>K</kbd>
+        {ui.notFound.bodyTail}
       </p>
     </div>
   );

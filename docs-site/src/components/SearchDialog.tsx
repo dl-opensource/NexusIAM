@@ -3,8 +3,12 @@
  *
  * 索引在本机内存里（见 `search.ts`），不发请求。键盘可达是硬要求：
  * `↑ ↓` 选择、`Enter` 打开、`Esc` 关闭，结果区随选择滚动。
+ *
+ * 结果按当前档位出：已翻译的页面在英文档显示英文标题与摘要，未翻译的仍显示中文——
+ * 检索的是这一档下真正会读到的那份正文，而不是另一语言的索引。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { groupLabel, UI, useLang } from '../i18n';
 import { markSegments, search } from '../search';
 import { routeHref } from '../router';
 import { Close, SearchIcon } from './Icons';
@@ -13,6 +17,8 @@ import { Close, SearchIcon } from './Icons';
 const CLOSE_MS = 220;
 
 export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const lang = useLang();
+  const ui = UI[lang];
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const [mounted, setMounted] = useState(open);
@@ -20,7 +26,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const hits = useMemo(() => (query.trim() ? search(query) : []), [query]);
+  const hits = useMemo(() => (query.trim() ? search(query, lang) : []), [query, lang]);
   const terms = useMemo(() => query.trim().toLowerCase().split(/\s+/).filter(Boolean), [query]);
 
   // 进出场都要有起点：先挂载、下一帧再翻 data-open，transition 才有得跑；
@@ -82,11 +88,11 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
           <input
             ref={inputRef}
             value={query}
-            placeholder="按标题、小节或正文关键词检索"
+            placeholder={ui.search.placeholder}
             onChange={(event) => setQuery(event.target.value)}
-            aria-label="搜索文档"
+            aria-label={ui.search.aria}
           />
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="关闭">
+          <button className="icon-btn" type="button" onClick={onClose} aria-label={ui.search.close}>
             <Close size={16} />
           </button>
         </div>
@@ -94,7 +100,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
         <div className="results" ref={listRef}>
           {hits.length === 0 ? (
             <div className="empty">
-              {query.trim() ? `没有与「${query.trim()}」匹配的文档` : '输入关键词开始检索'}
+              {query.trim() ? ui.search.noHit(query.trim()) : ui.search.empty}
             </div>
           ) : (
             hits.map((hit, i) => (
@@ -107,7 +113,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
               >
                 <div>
                   <span className="r-title">{hit.title}</span>
-                  <span className="r-crumb">{hit.groupTitle}</span>
+                  <span className="r-crumb">{groupLabel(lang, hit.groupKey, hit.groupTitle)}</span>
                 </div>
                 <div className="r-snip">
                   {markSegments(hit.snippet, terms).map((seg, n) =>
@@ -121,13 +127,13 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
 
         <div className="dialog-foot">
           <span>
-            <span className="kbd">↑</span> <span className="kbd">↓</span> 选择
+            <span className="kbd">↑</span> <span className="kbd">↓</span> {ui.search.select}
           </span>
           <span>
-            <span className="kbd">Enter</span> 打开
+            <span className="kbd">Enter</span> {ui.search.open}
           </span>
           <span>
-            <span className="kbd">Esc</span> 关闭
+            <span className="kbd">Esc</span> {ui.search.dismiss}
           </span>
         </div>
       </div>
