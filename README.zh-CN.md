@@ -207,9 +207,9 @@ bash install.sh --base-url http://localhost:9080
 策略分层与职责分离当场可试。演示口令随机生成并写入 `.demo-password`，没有出厂演示口令，
 正式部署请保持关闭。
 
-常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-public`（无前置反代）、
-`--with-docs`（附带本地文档站）、`--registry <repo>`（指向自建或云厂商仓库）、
-`--build`（镜像拉不动时改为源码构建）。完整说明见
+常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-loopback`（把网关收回
+`127.0.0.1`，由前置层对外）、`--with-docs`（附带本地文档站）、`--registry <repo>`
+（指向自建或云厂商仓库）、`--build`（镜像拉不动时改为源码构建）。完整说明见
 [脚本部署](https://doc.nxi.devloom.cn/#/deploy/install-script)。
 
 **源码部署。** 同样的栈，本地构建：
@@ -225,13 +225,17 @@ docker compose -f docker-compose.yml up -d --build
 `docker compose pull`，不需要登录。每次发布同时推进 `latest` 与与 git 标签同名的数字标签，
 每个标签都是 `linux/amd64` 与 `linux/arm64` 多架构。网关用原生 nginx 加挂载配置，不单独发布镜像。
 
-网关默认绑定 `127.0.0.1:9080`——在其前置一层终结 TLS 的反向代理，或把 `HTTP_BIND`
-设为 `0.0.0.0`。打开 <http://localhost:9080> 以 `admin` 登录；源码部署的口令是
-`Nexusiam@2026`，安装脚本生成的口令写入 `.bootstrap-admin-password`。
+网关默认绑定 `0.0.0.0:9080`，安装完成的那一刻实例就对外可达。这是便利而非加密：容器内
+nginx 只 `listen 80`，这一跳是明文 HTTP，TLS 必须另有落点——由云负载均衡终结 HTTPS 后
+回源到 `HTTP_PORT`，或启用 `nginx/nexusiam.conf` 里注释的 443 server 块并挂载证书。
+宿主机已有前置层时加 `--bind-loopback` 把网关收回回环。打开 <http://localhost:9080>
+以 `admin` 登录；源码部署的口令是 `Nexusiam@2026`，安装脚本生成的口令写入
+`.bootstrap-admin-password`。
 
 > [!CAUTION]
-> 该口令是仓库中公开的默认值。账号带有强制改密标记，首次登录必须更换口令后才能
-> 进入控制台。在完成更换之前，不要把实例暴露到公网。
+> 该口令是仓库中公开的默认值，而网关默认就对外可达——安装结束的那一刻它是公网可尝试的。
+> 账号带有强制改密标记，首次登录必须更换口令后才能进入控制台：这是装完要做的第一步，
+> 不是事后的加固项。
 
 建表与基础数据在首次启动时自动完成，不需要手工执行 DDL。存量库在启动时按增量方式对齐。
 

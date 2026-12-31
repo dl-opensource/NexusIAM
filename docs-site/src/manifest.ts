@@ -153,11 +153,16 @@ export const NAV: NavGroup[] = [
 /** 顶栏导航键，同样由 `i18n.ts` 出文案。 */
 export type TopKey = 'home' | 'docs' | 'console' | 'protocols' | 'deploy';
 
-/** 顶栏导航：只放入口，目录细节交给侧边栏。 */
-export const TOP_LINKS: { key: TopKey; href: string; route?: string }[] = [
-  { key: 'home', href: '#/', route: '' },
-  { key: 'docs', href: '#/start/overview', route: 'start/overview' },
-  { key: 'console', href: '#/console/shell', route: 'console/shell' },
-  { key: 'protocols', href: '#/protocols/oidc', route: 'protocols/oidc' },
-  { key: 'deploy', href: '#/deploy/compose', route: 'deploy/compose' },
+/**
+ * 顶栏导航：只放入口，目录细节交给侧边栏。
+ *
+ * 这里只声明路由，不再写死 `#/` 链接——具体的 URL 形态（真实路径 / 兼容 hash、深度前缀、
+ * 语言前缀）一律由 `router.ts` 的 `routeHref` 依据当前地址推导，避免清单里嵌死旧式 hash。
+ */
+export const TOP_LINKS: { key: TopKey; route: string }[] = [
+  { key: 'home', route: '' },
+  { key: 'docs', route: 'start/overview' },
+  { key: 'console', route: 'console/shell' },
+  { key: 'protocols', route: 'protocols/oidc' },
+  { key: 'deploy', route: 'deploy/compose' },
 ];

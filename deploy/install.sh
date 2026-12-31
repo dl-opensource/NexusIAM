@@ -44,7 +44,7 @@ PORT_DOCS="${DOCS_PORT:-}"
 # 普遍超时，而用户此时往往就在源码克隆里，联网下载纯属多余。
 LOCAL_FILES=0
 WITH_DOCS=0
-BIND_PUBLIC=0
+BIND_LOOPBACK=0
 EXTERNAL_DB=0
 WITH_DEMO=0
 BASE_URL=""
@@ -80,7 +80,8 @@ usage() {
   --build             官方镜像尚不可用时，检出源码在本地构建后启动
   --with-docs         同时部署本地文档站容器
   --with-demo         播种演示组织/用户/用户组/应用，口令随机生成并写入 .demo-password
-  --bind-public       网关绑定 0.0.0.0（需自行处理 TLS，见 --base-url 说明）
+  --bind-loopback     网关只绑 127.0.0.1，由宿主机的反向代理或负载均衡对外并提供 TLS
+  --bind-public       兼容旧文档的空操作：默认已是 0.0.0.0
   --external-db       不启动 MySQL 与 Redis，改为使用外部实例
   --force-env         覆盖已存在的 .env（会丢失既有口令与主密钥，慎用）
   --no-start          只准备文件与配置，不拉取镜像、不启动
@@ -127,7 +128,8 @@ while [ $# -gt 0 ]; do
     --base-url) BASE_URL="${2:?--base-url 需要取值}"; shift 2 ;;
     --with-docs) WITH_DOCS=1; shift ;;
     --with-demo) WITH_DEMO=1; shift ;;
-    --bind-public) BIND_PUBLIC=1; shift ;;
+    --bind-public) BIND_LOOPBACK=0; shift ;;
+    --bind-loopback) BIND_LOOPBACK=1; shift ;;
     --external-db) EXTERNAL_DB=1; shift ;;
     --force-env) FORCE_ENV=1; shift ;;
     --registry) IMAGE_REPO="${2:?--registry 需要取值}"; shift 2 ;;
@@ -424,7 +426,7 @@ write_env() {
     -e "s#^BOOTSTRAP_ADMIN_PASSWORD=.*#BOOTSTRAP_ADMIN_PASSWORD=${admin_password}#" \
     -e "s#^BOOTSTRAP_DEMO_DATA=.*#BOOTSTRAP_DEMO_DATA=$( [ "$WITH_DEMO" -eq 1 ] && echo true || echo false )#" \
     -e "s#^BOOTSTRAP_DEMO_PASSWORD=.*#BOOTSTRAP_DEMO_PASSWORD=${demo_password}#" \
-    -e "s#^HTTP_BIND=.*#HTTP_BIND=$( [ "$BIND_PUBLIC" -eq 1 ] && echo 0.0.0.0 || echo 127.0.0.1 )#" \
+    -e "s#^HTTP_BIND=.*#HTTP_BIND=$( [ "$BIND_LOOPBACK" -eq 1 ] && echo 127.0.0.1 || echo 0.0.0.0 )#" \
     -e "s#^SPRING_PROFILES_ACTIVE=.*#SPRING_PROFILES_ACTIVE=prod#" \
     -e "s#^SESSION_COOKIE_SECURE=.*#SESSION_COOKIE_SECURE=$( case "$BASE_URL" in https://*) echo true ;; *) echo false ;; esac )#" \
     "${COMPOSE_DIR}/.env.example" > "$env_file"
@@ -546,13 +548,14 @@ summary() {
 NexusIAM 部署完成（镜像标签 ${IMAGE_TAG}，部署文件 ${SOURCE_REF}）。
 
   控制台与登录页   ${BASE_URL}
+  网关绑定         $( [ "$BIND_LOOPBACK" -eq 1 ] && echo '127.0.0.1（仅本机，需自行加反向代理）' || echo '0.0.0.0（对外可达，但本容器只 listen 80，是明文 HTTP）' )
   管理员账号       admin
   初始口令         见 ${INSTALL_DIR}/.bootstrap-admin-password（首次登录要求修改）
 
   安装目录         ${INSTALL_DIR}
   配置文件         ${INSTALL_DIR}/.env
   数据卷           nexusiam-mysql-data / nexusiam-redis-data / nexusiam-data
-  演示账号         $( [ "$WITH_DEMO" -eq 1 ] && echo 'demo.* 共 6 个，口令见 ${INSTALL_DIR}/.demo-password' || echo '未启用（评估时可加 --with-demo）' )
+  演示账号         $( [ "$WITH_DEMO" -eq 1 ] && echo "demo.* 共 6 个，口令见 ${INSTALL_DIR}/.demo-password" || echo "未启用（评估时可加 --with-demo）" )
 
 常用命令（在 ${INSTALL_DIR} 下执行）：
 
@@ -567,7 +570,11 @@ NexusIAM 部署完成（镜像标签 ${IMAGE_TAG}，部署文件 ${SOURCE_REF}�
 
   1. ${INSTALL_DIR}/.env 里的 NEXUSIAM_MASTER_KEY 是字段加密主密钥。
      它丢失即等于所有加密数据永久失效，请把它备份到与数据库不同的权限域。
-  2. 首次登录必须修改 admin 口令。在完成修改之前不要把实例暴露到公网。
+  2. 网关默认已绑定 0.0.0.0，即安装完成那一刻实例就是公网可达的，而本容器只提供明文
+     HTTP。请先改 admin 口令（首登已强制改密），再补 TLS，二选一：由云负载均衡终结
+     https 后回源到 HTTP_PORT 指向的端口（默认 9080）；或启用 nginx/nexusiam.conf 里
+     注释的 443 server 块并把证书放进 nginx/certs/。宿主机已有前置 nginx 时改用
+     --bind-loopback 重跑，把网关收回 127.0.0.1 由那一层对外。
 EOF
 }
 

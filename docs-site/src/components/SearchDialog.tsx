@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { groupLabel, UI, useLang } from '../i18n';
 import { markSegments, search } from '../search';
-import { routeHref } from '../router';
+import { navigate, routeHref } from '../router';
 import { Close, SearchIcon } from './Icons';
 
 /** 卸载前留给退场的时间，与 styles.css 的 --dur-2 对应；改一处要同时改另一处。 */
@@ -65,7 +65,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
         setCursor((n) => Math.max(n - 1, 0));
       } else if (event.key === 'Enter' && hits[cursor]) {
         event.preventDefault();
-        window.location.hash = routeHref(hits[cursor].route, hits[cursor].anchor);
+        navigate(hits[cursor].route, hits[cursor].anchor);
         onClose();
       }
     };

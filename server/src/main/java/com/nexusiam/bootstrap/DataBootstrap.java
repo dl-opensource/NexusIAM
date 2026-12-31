@@ -336,7 +336,9 @@ public class DataBootstrap implements ApplicationRunner {
     private void logAdminPasswordState(boolean mustChange) {
         if (mustChange) {
             log.warn("平台管理员 {} 被标记为必须先改密，首次登录会被要求立即改密"
-                    + "（BOOTSTRAP_ADMIN_PASSWORD 只在账号首次创建时生效，改它不会覆盖已有账号的口令）", adminUsername);
+                    + "（BOOTSTRAP_ADMIN_PASSWORD 只在账号首次创建时生效，改它不会覆盖已有账号的口令）。"
+                    + "网关默认绑定 0.0.0.0，在改密完成之前这把随仓库公开的口令是公网可尝试的："
+                    + "先到者会占住该账号并把它改成自己的口令。", adminUsername);
         } else {
             log.info("平台管理员 {} 的口令不是公开默认值，未强制首登改密", adminUsername);
         }

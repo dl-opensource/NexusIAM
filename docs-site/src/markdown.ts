@@ -16,6 +16,7 @@ import { marked } from 'marked';
 import { highlight } from './highlight';
 import { docImage } from './assets';
 import { DEFAULT_LANG, UI, type Lang } from './i18n';
+import { routeHref } from './router';
 
 marked.setOptions({ gfm: true, breaks: false });
 
@@ -96,7 +97,7 @@ export function renderDoc(raw: string, docDir: string, route: string, lang: Lang
     heading.id = id;
     const anchor = document.createElement('a');
     anchor.className = 'hanchor';
-    anchor.href = `#/${route}#${id}`;
+    anchor.href = routeHref(route, id);
     anchor.setAttribute('aria-label', copy.anchorTo(text));
     anchor.textContent = '#';
     heading.appendChild(anchor);
@@ -197,7 +198,7 @@ export function renderDoc(raw: string, docDir: string, route: string, lang: Lang
     // 因此这里剥掉前缀还原成 canonical 路由。译文之间互链写在镜像内（GitHub 上读到英文），
     // 指向没有译文的页面则直接指向中文树，剥前缀与剥 `docs/` 的结果相同。
     const target = key.startsWith('docs/en/') ? key.slice('docs/en/'.length) : key.replace(/^docs\//, '');
-    link.href = `#/${target}${anchorPart ? `#${anchorPart}` : ''}`;
+    link.href = routeHref(target, anchorPart || undefined);
   }
 
   return { html: container.innerHTML, toc };

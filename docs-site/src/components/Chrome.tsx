@@ -79,7 +79,7 @@ export function Header({
         <Menu size={19} />
       </button>
 
-      <a className="brand-link" href="#/">
+      <a className="brand-link" href={routeHref('')}>
         <Mark size={26} />
         <span className="brand-text">
           Nexus<em>IAM</em>
@@ -90,7 +90,7 @@ export function Header({
         {TOP_LINKS.map((link) => (
           <a
             key={link.key}
-            href={link.href}
+            href={routeHref(link.route)}
             aria-current={link.route === route ? 'page' : undefined}
           >
             {ui.top.links[link.key]}
@@ -212,10 +212,18 @@ export function Sidebar({
   );
 }
 
-export function Toc({ items, active }: { items: { id: string; level: number; text: string }[]; active: string }) {
+export function Toc({
+  items,
+  active,
+  route,
+}: {
+  items: { id: string; level: number; text: string }[];
+  active: string;
+  /** 当前页路由，由 `App` 传入：锚点链接要从真实路由出发，不能从 `location.hash` 反推。 */
+  route: string;
+}) {
   const ui = UI[useLang()];
   if (items.length === 0) return null;
-  const route = window.location.hash.replace(/^#\/?/, '').split('#')[0];
 
   return (
     <aside className="toc">
@@ -254,7 +262,7 @@ export function SiteFooter() {
             {ui.footer.issues}
           </a>
           <a href={`mailto:${SITE.securityMail}`}>{ui.footer.security}</a>
-          <a href="#/guide/contributing">
+          <a href={routeHref('guide/contributing')}>
             {ui.footer.contribute} <External size={12} />
           </a>
         </nav>

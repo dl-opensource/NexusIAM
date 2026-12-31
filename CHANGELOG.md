@@ -7,6 +7,24 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The gateway now binds `0.0.0.0` by default** (`HTTP_BIND`). A fresh install is
+  reachable from outside without any further configuration, which removes the
+  requirement to stand up a reverse proxy before the platform can be reached. The
+  trade-off is explicit: the container only does `listen 80`, so the browser-to-gateway
+  leg is plain HTTP. Terminate TLS in front of it (cloud load balancer forwarding to
+  `HTTP_PORT`), or enable the commented 443 server block in `deploy/nginx/nexusiam.conf`
+  and map 443 as well. To restore the previous behaviour, set `HTTP_BIND=127.0.0.1`, or
+  pass `--bind-loopback` to `install.sh`; `--bind-public` is now a no-op kept so that
+  published commands continue to work.
+- Because the instance is publicly reachable from the first boot, the published factory
+  password `Nexusiam@2026` is attemptable from the network until it is changed; whoever
+  signs in first takes over the `admin` account. The forced password change on first
+  sign-in is therefore a required step, not optional hardening. The bootstrap now logs a
+  warning stating this. `install.sh` generates a random password and is unaffected, and
+  the backend debug port `SERVER_PORT` remains bound to `127.0.0.1` with no switch.
+
 ## [1.0.4] - 2026-12-31
 
 Documentation and documentation-site release. The server and console are

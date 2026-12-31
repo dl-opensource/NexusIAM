@@ -44,7 +44,7 @@ function TranslationNotice() {
           <button className="notice-btn" type="button" onClick={() => setLang('zh-CN')}>
             {ui.doc.notice.toChinese}
           </button>
-          <a className="notice-link" href={`#/${FIRST_TRANSLATED_ROUTE}`}>
+          <a className="notice-link" href={routeHref(FIRST_TRANSLATED_ROUTE)}>
             {ui.doc.notice.toTranslated} <ArrowRight size={13} />
           </a>
         </div>
@@ -154,7 +154,7 @@ export function Doc({
         {lang === 'en-US' && !hasVariant(page, lang) ? <TranslationNotice /> : null}
 
         <nav className="breadcrumb">
-          <a href="#/">{ui.doc.crumbRoot}</a>
+          <a href={routeHref('')}>{ui.doc.crumbRoot}</a>
           <span className="sep">/</span>
           <span className="current">{group ? groupLabel(lang, group.key, group.title) : page.groupTitle}</span>
           <span className="sep">/</span>
@@ -209,7 +209,7 @@ export function NotFound({ path }: { path: string }) {
         {ui.notFound.bodyBefore}
         <code>{path || ui.notFound.emptyPath}</code>
         {ui.notFound.bodyMiddle}
-        <a href="#/start/overview"> {ui.notFound.link} </a>
+        <a href={routeHref('start/overview')}> {ui.notFound.link} </a>
         {ui.notFound.bodyAfter}
         <kbd>Ctrl</kbd> <kbd>K</kbd>
         {ui.notFound.bodyTail}

@@ -109,7 +109,7 @@ docker exec nexusiam-server env | grep -i SESSION_TIMEOUT      # 空输出 = 没
 | 首启权限不足 / 升级后缺列 | 首启要建 89 张 `CREATE TABLE IF NOT EXISTS`，存量库升级还要 `ALTER TABLE ... ADD COLUMN` | 应用账号的权限；`SchemaBootstrap` 的失败日志 | 建库期给 DDL 权限，稳定运行期再回收 |
 | `docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d` 报 `unknown tag !<` | 该覆盖文件用 `!reset` 抹掉 `server.depends_on`，需要 Compose v2.24.4+ | `docker compose version` | 升级 Docker Desktop / Compose 插件 |
 | 加 `--build` 后构建失败，提示找不到文件 | 构建上下文分别指向 `../server`、`${CONSOLE_CONTEXT:-../console}` 与仓库根，只拷 `deploy/` 目录不够 | `docker compose config` 里的 `build.context` | 在完整源码树根目录执行；文档站的上下文必须是仓库根（构建期以 `?raw` 读入 `docs/`，靠根级 `.dockerignore` 收窄） |
-| 所有容器报告 healthy，外部访问却超时 | 端口默认只绑回环：网关是 `${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-9080}`，后端是 `127.0.0.1:${SERVER_PORT:-8080}`（`.env` 里写 9081），健康检查探的是容器内部的 `127.0.0.1`，因此编排视角一切正常 | 宿主机 `ss -ltnp \| grep 9080` 看监听地址；从另一台机器 `curl` 超时 | 宿主机前置 nginx 在 443 终止 TLS 后反代 `127.0.0.1:9080`；确需直接对外才把 `HTTP_BIND` 设为 `0.0.0.0`，此时 TLS 由云负载均衡或本容器终结。文档站相反：`DOCS_BIND` 默认 `0.0.0.0`，只走内网时要显式收窄 |
+| 所有容器报告 healthy，外部访问却超时 | 网关默认已是 `${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-9080}`，外部可达，因此超时通常不出在绑定上：一是安装时加了 `--bind-loopback`（或 `.env` 里写了 `HTTP_BIND=127.0.0.1`），把网关收回了回环；二是宿主机防火墙或云安全组没放行 `HTTP_PORT`。后端则恒为 `127.0.0.1:${SERVER_PORT:-8080}`（`.env` 里写 9081）且没有开关，健康检查探的又是容器内部的 `127.0.0.1`，所以编排视角一切正常 | 宿主机 `ss -ltnp \| grep 9080` 看监听地址是 `0.0.0.0` 还是 `127.0.0.1`；`grep HTTP_BIND .env`；从另一台机器 `curl` 是否超时 | 需要对外就撤掉 `--bind-loopback`（把 `HTTP_BIND` 改回 `0.0.0.0`）并放行防火墙，注意放开后这一跳是明文 HTTP，TLS 按[反向代理与 TLS](reverse-proxy.md) 的两条路补齐；监听已是 `0.0.0.0` 仍不通则是防火墙或安全组。文档站相反：`DOCS_BIND` 默认 `0.0.0.0`，只走内网时要显式收窄 |
 
 ## 权限与租户
 

@@ -59,12 +59,16 @@ docker compose -f docker-compose.yml up -d --build
 
 | 服务 | 宿主端口 | 绑定 | 可配项 |
 | --- | --- | --- | --- |
-| gateway | `HTTP_PORT`（9080） | 默认 `127.0.0.1` | `HTTP_BIND` |
+| gateway | `HTTP_PORT`（9080） | 默认 `0.0.0.0`（所有网卡） | `HTTP_BIND` |
 | server | `SERVER_PORT`（9081） | 固定 `127.0.0.1` | 无（刻意不提供） |
 | docs | `DOCS_PORT`（9082） | 默认所有网卡 | `DOCS_BIND` |
 | mysql / redis | 不发布 | 仅容器网络内可达 | 无 |
 
-`HTTP_BIND=0.0.0.0` 让网关直接对外，此时 TLS 必须由云负载均衡终结，或启用 `nginx/nexusiam.conf` 里注释的 443 server 块并挂载证书。默认保持回环，是因为多数生产形态在前置层终结 TLS；明文直接暴露会让会话 Cookie 与登录凭据走未加密通道。
+网关默认绑 `0.0.0.0`，即 `docker compose up -d` 完成的那一刻实例就是外部可达的。这是一次刻意放宽的默认值：目的是降低首次部署的门槛，装完就能访问，不必先搭一层 nginx；代价是 TLS 的责任显式交给部署方。容器内的 nginx 只 `listen 80`（`deploy/nginx/nexusiam.conf`），compose 也不映射 443——容器内没有 443 监听，映射了只会得到一条连接被拒的无效映射——因此新默认形态是明文 HTTP 直接对外，不是加密入口。
+
+新装完即可访问，但必须二选一补上 TLS：由云负载均衡终结 HTTPS 后回源到 `${HTTP_PORT}`，或启用 `nginx/nexusiam.conf` 里注释的 443 server 块、把证书放进 `deploy/nginx/certs/` 并自行补一条 443 端口映射。`SESSION_COOKIE_SECURE`（默认 `false`）跟着 TLS 落点走：浏览器侧确实是 https 才置 `true`，仍是 http 源时保持 `false`，否则 `Secure` 位与 http 冲突会让浏览器直接丢掉会话 Cookie，现象与定位见[故障排查](../deploy/troubleshooting.md)的「前置代理与对外地址」一节。
+
+宿主机已有前置 nginx 或负载均衡时把 `HTTP_BIND` 收回 `127.0.0.1`，由那一层终结 443 与证书后反代到 `${HTTP_PORT}`。安装脚本对应 `--bind-loopback`，形态与配置见[反向代理与 TLS](reverse-proxy.md)。
 
 server 端口不提供绑定开关：后端直连发布会让网关 `/actuator/` 的源地址白名单形同虚设。
 

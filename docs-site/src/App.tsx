@@ -93,7 +93,7 @@ export default function App() {
             <NotFound path={route.path} />
           )}
         </main>
-        {page && text && rendered ? <Toc items={rendered.toc} active={activeId} /> : null}
+        {page && text && rendered ? <Toc items={rendered.toc} active={activeId} route={route.path} /> : null}
       </div>
       <Scrim open={navOpen} onClose={() => setNavOpen(false)} />
       <SiteFooter />

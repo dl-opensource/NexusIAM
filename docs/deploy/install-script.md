@@ -44,7 +44,8 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/
 | `--registry <repo>` | `devloom0` | 镜像仓库前缀；自建或云厂商仓库时带主机名 |
 | `--with-docs` | 关 | 额外启动本地文档站容器 |
 | `--with-demo` | 关 | 播种演示组织、用户、用户组与应用，见下节 |
-| `--bind-public` | 关 | 网关绑定 `0.0.0.0`，需自行处理 TLS |
+| `--bind-loopback` | 关 | 网关只绑 `127.0.0.1`，由宿主机的反向代理或负载均衡对外并提供 TLS |
+| `--bind-public` | 关 | 空操作，只为兼容已发布的旧文档命令保留：默认已是 `0.0.0.0` |
 | `--external-db` | 关 | 不启动 MySQL 与 Redis，改用外部实例 |
 | `--build` | 关 | 检出源码本地构建，用于镜像尚未发布或拉取不通 |
 | `--force-env` | 关 | 覆盖已存在的 `.env` |
@@ -198,7 +199,7 @@ docker compose up -d --force-recreate server
 | --- | --- |
 | `--base-url` | 用户浏览器里实际看到的地址，不是容器内部地址 |
 | `NEXUSIAM_MASTER_KEY` | 脚本已随机生成。**备份它**，见[备份、升级与回滚](../deploy/backup-upgrade.md) |
-| 网关暴露方式 | 默认只绑回环，需要前置反代；无前置层时加 `--bind-public` |
+| 网关暴露方式 | 默认绑 `0.0.0.0`，装完即外部可达，但只有明文 HTTP，必须补 TLS；宿主机有前置反代时加 `--bind-loopback` |
 | 数据库来源 | 内置容器还是外部实例（`--external-db`） |
 
 其余取值（端口、内存上限、算法选型、播种开关）保持默认即可正常工作。
@@ -258,9 +259,15 @@ bash install.sh --base-url https://iam.example.com --external-db
 
 ## 配置反向代理
 
-### 情形一：有前置 nginx 或负载均衡（默认）
+### 情形一：有前置 nginx 或负载均衡
 
-网关只绑回环，TLS 在前置层终结。这是 `install.sh` 的默认形态，不需要额外参数。
+TLS 在前置层终结，网关收回宿主机的回环地址。这不是默认形态，需要显式加 `--bind-loopback`：
+
+```bash
+bash install.sh --base-url https://iam.example.com --bind-loopback
+```
+
+该参数把 `.env` 的 `HTTP_BIND` 写成 `127.0.0.1`，宿主机上的前置层再反代到 `127.0.0.1:9080`：
 
 ```nginx
 server {
@@ -287,24 +294,26 @@ server {
 
 细节见[反向代理与 TLS](../deploy/reverse-proxy.md)。
 
-### 情形二：没有前置层，网关直接对外
+### 情形二：没有前置层，网关直接对外（默认）
 
 ```bash
-bash install.sh --base-url https://iam.example.com --bind-public
+bash install.sh --base-url https://iam.example.com
 ```
 
-`--bind-public` 把网关绑定到 `0.0.0.0:9080`。此时 TLS 必须有一个落点：
+不带绑定参数即为这一形态：`HTTP_BIND` 取 `0.0.0.0`，网关绑在 `0.0.0.0:9080`，安装结束就是外部可达的。`--bind-public` 保留为兼容旧文档命令的空操作，写与不写结果相同。
+
+外部可达不等于加密访问。容器内 nginx 只 `listen 80`，compose 也不映射 443，所以这条链路是明文 HTTP，TLS 必须另外有一个落点：
 
 | 方案 | 做法 |
 | --- | --- |
-| 云负载均衡 / CDN 终结 HTTPS | 回源到 `9080`，保持 `--base-url` 为 https |
+| 云负载均衡 / CDN 终结 HTTPS | 回源到 `9080`，保持 `--base-url` 为 https，并把 `SESSION_COOKIE_SECURE` 置 `true` |
 | 由容器网关自己终结 | 启用 `deploy/nginx/nexusiam.conf` 中注释的 443 server 块，把证书放入 `nginx/certs/`，并额外映射 443 端口 |
 
-**不要用 http 的 `--base-url` 直接公网暴露**：会话 Cookie 与登录口令会走未加密通道，且 `WEBAUTHN_RP_ID` 与通行密钥在 http 源上不可用。
+两条路都没走之前，会话 Cookie 与登录口令就在公网上走未加密通道，`WEBAUTHN_RP_ID` 与通行密钥在 http 源上也不可用。脚本结束时的安装摘要会打印「网关绑定」一行，把明文对外这件事直接说出来；改完 TLS 再按 [TLS 之后的三处必改配置](../deploy/reverse-proxy.md) 回头对齐 `.env`。
 
 ### 情形三：只要内网可用
 
-保持默认即可。`HTTP_BIND=127.0.0.1` 时外部无法访问，通过 SSH 隧道或内网跳板使用。
+加 `--bind-loopback`，等价于把 `.env` 的 `HTTP_BIND` 写成 `127.0.0.1`。此时外部无法访问，通过 SSH 隧道或内网跳板使用；这也是 `--base-url` 回落为 `http://localhost:9080` 时应有的形态。
 
 ## 部署后校验
 

@@ -13,6 +13,7 @@
  * 但默认值仍是 `zh-CN`——非英文浏览器一律按中文处理，不做「猜三种语言」的扩展。
  */
 import { useSyncExternalStore } from 'react';
+import { pathLang, syncLangPath } from './router';
 import type { GroupKey, TopKey } from './manifest';
 import { SITE } from './manifest';
 
@@ -597,6 +598,11 @@ const listeners = new Set<() => void>();
 let snapshot: Lang | undefined;
 
 function currentLang(): Lang {
+  // URL 优先：pathname 落在 `/en/` 下时本次强制英文，且刻意不写 `localStorage`——访问一次
+  // 英文页不该把用户永久改成英文。只有 pathLang 返回 null（不在英文路径、或 legacy hash
+  // 模式）时才回落到偏好与系统语言。
+  const forced = pathLang();
+  if (forced) return forced;
   snapshot ??= readStored() ?? fromNavigator();
   return snapshot;
 }
@@ -633,6 +639,10 @@ export function setLang(lang: Lang): void {
   } catch {
     /* 存不下就算了，本次会话内仍然生效 */
   }
+  // 应用内切换语言时同步改写 URL 的 `/en/` 前缀，保证任意时刻 URL 与内容同语言；
+  // 真实路径模式下才改，legacy hash 模式内部自动跳过。先改 URL 再 applyLang，
+  // 让 App.tsx 的标题/description effect 读到与正文一致的档位。
+  syncLangPath(lang);
   applyLang(lang);
   for (const listener of listeners) listener();
 }

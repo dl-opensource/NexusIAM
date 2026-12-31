@@ -6,12 +6,12 @@
 
 | 项 | 动作 |
 | --- | --- |
-| 首登改密 | 用强口令配置 `BOOTSTRAP_ADMIN_PASSWORD`，或首次登录立即修改默认口令 |
+| 首登改密 | **装完立刻执行**：网关默认绑 `0.0.0.0`，出厂口令随仓库公开，改密完成之前这把口令就是公网可尝试的。用强口令配置 `BOOTSTRAP_ADMIN_PASSWORD`（只在账号首次创建时生效），或首次登录时立即修改 |
 | 主密钥 | 显式配置 `NEXUSIAM_MASTER_KEY`，多副本必须同值；备份到与数据库不同的权限域 |
 | 对外地址 | `NEXUSIAM_BASE_URL`、`FRONTEND_LOGIN_URL`（以 `/login` 结尾）、`FRONTEND_CONSOLE_URL` 全部改为真实域名 |
 | 跨域 | `CORS_ALLOWED_ORIGINS` 精确列出，**不可填 `*`**；注意首项会被写入控制台客户端回调 |
-| TLS | 前置层终结 TLS 后设 `SESSION_COOKIE_SECURE=true`，并正确传递 `X-Forwarded-Proto` |
-| 端口 | 确认网关与后端端口只绑定回环；不要把 `HTTP_PORT` / `SERVER_PORT` 直接发布到公网 |
+| TLS | 网关默认明文对外，TLS 必须自己安排落点：前置层终结 HTTPS 后回源，或启用 `deploy/nginx/nexusiam.conf` 中注释的 443 server 块。终结后设 `SESSION_COOKIE_SECURE=true`，并正确传递 `X-Forwarded-Proto` |
+| 端口 | 后端 `SERVER_PORT` 恒绑 `127.0.0.1`，无需处理。网关 `HTTP_BIND` 默认 `0.0.0.0`：不需要直连公网就用安装脚本的 `--bind-loopback` 收回回环，交给前置层对外 |
 | 口令策略 | 按组织基线选择或新建策略，开启历史复用与试错锁定 |
 | 关闭文档端点 | 生产 profile 下 `OPENAPI_ENABLED=false`（默认已关） |
 | 关闭演示数据 | 确认 `BOOTSTRAP_DEMO_DATA=false`（默认关）。演示账号共用一条口令且用户名可猜测，开着等于留了一组低强度入口 |

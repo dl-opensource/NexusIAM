@@ -31,7 +31,7 @@ docker compose up -d --force-recreate server
 | `NEXUSIAM_BASE_URL` | 用户浏览器里实际看到的地址 |
 | `NEXUSIAM_MASTER_KEY` | 随机 32 字节十六进制串，必须异地备份 |
 | `MYSQL_ROOT_PASSWORD` 或 `SPRING_DATASOURCE_PASSWORD` | 随机口令 |
-| `HTTP_BIND` | 有前置反代保持 `127.0.0.1`；直接对外改 `0.0.0.0` 并解决 TLS |
+| `HTTP_BIND` | 默认 `0.0.0.0`，装完即对外，但只是明文 HTTP，必须补 TLS；宿主机有前置反代时改回 `127.0.0.1` |
 
 ## 分组速览
 
@@ -93,7 +93,7 @@ SPRING_DATA_REDIS_DATABASE=0
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
-| `SESSION_COOKIE_SECURE` | false | 启用 TLS 后必须 true |
+| `SESSION_COOKIE_SECURE` | false | 有 TLS 落点时必须 true：前置层终结 HTTPS 回源到网关，或本容器启用了 443。仍是 http 源（网关默认形态即明文 HTTP）时保持 false，否则 `Secure` 位与 http 冲突，浏览器丢弃会话 Cookie |
 | `SESSION_COOKIE_NAME` | 前缀 | 实际写出为 `{前缀}_T{租户id}` |
 | `SESSION_COOKIE_DOMAIN` | 空 | 空为 host-only；填父域需与 secure 同用。**前导点会在入口被归一化掉**（Spring Session 的校验不允许前导点，平台在 `TenantScopedSessionIdResolver` 先行剥除），因此写与不写等价，但建议按裸主机名书写（容器会抛异常导致所有登录 500） |
 | `SESSION_TIMEOUT` | 30m | 见下方「未透传变量」 |

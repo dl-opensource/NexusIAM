@@ -78,11 +78,11 @@ The start order is constrained by health checks: `server` waits for MySQL and Re
 
 | Surface | Address | Notes |
 | --- | --- | --- |
-| Console and login pages | <http://localhost:9080> | Gateway port `HTTP_PORT`; binds to `127.0.0.1` only by default |
+| Console and login pages | <http://localhost:9080> | Gateway port `HTTP_PORT`; bound to `0.0.0.0` by default, so it is reachable from outside |
 | Documentation site | <http://localhost:9082> | Separate static container, not started by default |
 | Server directly | <http://localhost:9081> | Port `SERVER_PORT`, bound to `127.0.0.1` only, for health checks and debugging inside the network |
 
-The gateway listens on the loopback address only by default. To serve traffic directly, set `HTTP_BIND` to `0.0.0.0`; to put a reverse proxy in front of it, keep the default — see [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
+The gateway binds to `0.0.0.0` by default, so it is reachable from outside as soon as the install finishes. nginx inside the container only does `listen 80`, though, so that leg is plain HTTP, and serving traffic externally requires TLS one of two ways: a cloud load balancer terminates HTTPS and forwards to `HTTP_PORT`, or the commented 443 server block in `nginx/nexusiam.conf` is enabled. With a reverse proxy already on the host, pull `HTTP_BIND` back to `127.0.0.1` (add `--bind-loopback` to the installer) — see [Reverse proxy and TLS](../../deploy/reverse-proxy.md). Note that `--base-url http://localhost:9080` only sets the issuer and the callback addresses; it does not narrow the port binding.
 
 ## First sign-in
 
@@ -94,7 +94,7 @@ Credentials of the seeded administrator account:
 | Password | Installer script: written to `.bootstrap-admin-password`; source deployment: `Nexusiam@2026` |
 
 > [!CAUTION]
-> `Nexusiam@2026` is a default value published in the repository. The account carries a forced password change flag, so the first sign-in must set a new password before the console can be entered. Do not expose the instance to the public network before that change is done.
+> `Nexusiam@2026` is a default password published in the repository, and the gateway binds to `0.0.0.0` by default: from the moment the install finishes, that password is attemptable from the public network, and whoever gets there first takes over the `admin` account and sets it to their own password. The account carries a forced password change flag, so the first sign-in must complete the change immediately — this step is not optional hardening, it is the first thing to do. The random password written by the installer (see `.bootstrap-admin-password`) is not affected; `BOOTSTRAP_ADMIN_PASSWORD` only applies when the account is created, and a deployment that has already changed its password is not asked to change it again.
 
 The interface after signing in:
 

@@ -44,7 +44,8 @@ The piped form skips the review step, and if the download address is substituted
 | `--registry <repo>` | `devloom0` | Image repository prefix; include the hostname for a self-hosted or cloud registry |
 | `--with-docs` | Off | Additionally starts the local documentation site container |
 | `--with-demo` | Off | Seeds a demo organisation, users, groups and applications — see the next section |
-| `--bind-public` | Off | Binds the gateway to `0.0.0.0`; you handle TLS yourself |
+| `--bind-loopback` | Off | Binds the gateway to `127.0.0.1` only; a reverse proxy or load balancer on the host serves it externally and provides TLS |
+| `--bind-public` | Off | A no-op kept for compatibility with published commands: the default is already `0.0.0.0` |
 | `--external-db` | Off | Does not start MySQL and Redis; uses external instances instead |
 | `--build` | Off | Checks out the source and builds locally, for when the images are not published yet or cannot be pulled |
 | `--force-env` | Off | Overwrites an existing `.env` |
@@ -192,7 +193,7 @@ If you only use script parameters and never touch `.env`, four things need a dec
 | --- | --- |
 | `--base-url` | The address users actually see in their browser, not the address inside the container |
 | `NEXUSIAM_MASTER_KEY` | Already generated randomly by the script. **Back it up** — see [Backup, upgrade and rollback](../../deploy/backup-upgrade.md) |
-| How the gateway is exposed | Loopback only by default, which needs a front reverse proxy; with no front layer, add `--bind-public` |
+| How the gateway is exposed | Bound to `0.0.0.0` by default, reachable from outside as soon as it is installed, but plain HTTP only — TLS has to be added; with a front reverse proxy on the host, add `--bind-loopback` |
 | Where the database comes from | The built-in container or an external instance (`--external-db`) |
 
 Every other value (ports, memory limit, algorithm choices, seeding switches) works at its default.
@@ -252,9 +253,15 @@ To have one tenant reach the login page through its own domain:
 
 ## Configuring the reverse proxy
 
-### Case one: there is a front nginx or load balancer (default)
+### Case one: there is a front nginx or load balancer
 
-The gateway binds to loopback only and TLS is terminated in the front layer. This is `install.sh`'s default shape and needs no extra parameter.
+TLS is terminated in the front layer and the gateway is pulled back to the host's loopback address. This is not the default shape, so `--bind-loopback` has to be given explicitly:
+
+```bash
+bash install.sh --base-url https://iam.example.com --bind-loopback
+```
+
+The parameter writes `HTTP_BIND=127.0.0.1` into `.env`, and the front layer on the host then reverse-proxies to `127.0.0.1:9080`:
 
 ```nginx
 server {
@@ -281,24 +288,26 @@ Also set `SESSION_COOKIE_SECURE` to `true` in `.env`.
 
 Details in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
 
-### Case two: no front layer, the gateway is exposed directly
+### Case two: no front layer, the gateway is exposed directly (default)
 
 ```bash
-bash install.sh --base-url https://iam.example.com --bind-public
+bash install.sh --base-url https://iam.example.com
 ```
 
-`--bind-public` binds the gateway to `0.0.0.0:9080`. TLS then needs somewhere to terminate:
+Running it without a binding parameter gives this shape: `HTTP_BIND` takes `0.0.0.0`, the gateway binds `0.0.0.0:9080`, and the instance is reachable from outside as soon as the installation ends. `--bind-public` remains as a no-op for compatibility with published commands — with it or without it, the result is the same.
+
+Being reachable is not being encrypted. nginx inside the container only does `listen 80` and Compose does not publish 443, so this leg is plain HTTP and TLS needs somewhere to terminate:
 
 | Option | How |
 | --- | --- |
-| Cloud load balancer / CDN terminates HTTPS | Forward to `9080` and keep `--base-url` as https |
+| Cloud load balancer / CDN terminates HTTPS | Forward to `9080`, keep `--base-url` as https, and set `SESSION_COOKIE_SECURE` to `true` |
 | The container gateway terminates it itself | Enable the commented 443 server block in `deploy/nginx/nexusiam.conf`, put the certificates in `nginx/certs/`, and additionally map port 443 |
 
-**Do not expose the public network over an http `--base-url`**: the session cookie and the sign-in password would travel on an unencrypted channel, and `WEBAUTHN_RP_ID` with passkeys is unavailable on an http origin.
+Until one of those two is in place, the session cookie and the sign-in password travel on an unencrypted channel over the public network, and `WEBAUTHN_RP_ID` with passkeys is unavailable on an http origin. The installer prints a "gateway binding" line in its closing summary that states the plain-HTTP exposure outright; once TLS is in place, realign `.env` with the three items listed in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
 
 ### Case three: internal network only
 
-Keep the defaults. With `HTTP_BIND=127.0.0.1` nothing outside can reach it; use an SSH tunnel or an internal jump host.
+Add `--bind-loopback`, which is the same as writing `HTTP_BIND=127.0.0.1` in `.env`. Nothing outside can then reach it; use an SSH tunnel or an internal jump host. This is also the shape a `--base-url` of `http://localhost:9080` implies.
 
 ## Verifying the deployment
 

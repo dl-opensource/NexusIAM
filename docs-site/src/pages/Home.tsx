@@ -14,6 +14,7 @@ import type { ComponentType } from 'react';
 import { docImage } from '../assets';
 import { SITE } from '../manifest';
 import { UI, useLang, type FeatureCopy, type StepCopy } from '../i18n';
+import { routeHref } from '../router';
 import { useReveal } from '../motion';
 import {
   ArrowRight,
@@ -85,7 +86,7 @@ export function Home() {
             </h1>
             <p className="hero-sub rise">{copy.sub}</p>
             <div className="hero-actions rise">
-              <a className="btn btn-primary" href="#/start/quickstart">
+              <a className="btn btn-primary" href={routeHref('start/quickstart')}>
                 {copy.ctaStart} <ArrowRight size={16} />
               </a>
               <a className="btn btn-ghost" href={SITE.repo} target="_blank" rel="noopener noreferrer">
@@ -143,7 +144,7 @@ export function Home() {
           <h2>{copy.uiTitle}</h2>
           <p>
             {copy.uiDescBefore}
-            <a href="#/console/shell"> {copy.uiDescLink}</a>
+            <a href={routeHref('console/shell')}> {copy.uiDescLink}</a>
             {copy.uiDescAfter}
           </p>
         </div>
@@ -189,7 +190,7 @@ export function Home() {
           </table>
         </div>
         <p className="section-more">
-          <a href="#/protocols/oidc">
+          <a href={routeHref('protocols/oidc')}>
             {copy.protoMore} <ArrowRight size={14} />
           </a>
         </p>
@@ -216,11 +217,11 @@ export function Home() {
           })}
         </div>
         <p className="section-more">
-          <a href="#/deploy/compose">
+          <a href={routeHref('deploy/compose')}>
             {copy.startMoreCompose} <ArrowRight size={14} />
           </a>
           <span className="sep"> · </span>
-          <a href="#/deploy/configuration">
+          <a href={routeHref('deploy/configuration')}>
             {copy.startMoreConfig} <ArrowRight size={14} />
           </a>
         </p>

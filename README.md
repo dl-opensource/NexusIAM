@@ -227,10 +227,10 @@ clickable immediately. Demo credentials are randomly generated and written to
 `.demo-password`; there is no factory demo password, and production installs
 should leave the flag off.
 
-Flags worth knowing: `--external-db` (existing MySQL/Redis), `--bind-public`
-(no front proxy), `--with-docs` (local documentation container),
-`--registry <repo>` (mirror or self-hosted registry), `--build` (build from
-source when images are unreachable). Details in the
+Flags worth knowing: `--external-db` (existing MySQL/Redis), `--bind-loopback`
+(gateway back to `127.0.0.1`, served by a front proxy), `--with-docs` (local
+documentation container), `--registry <repo>` (mirror or self-hosted registry),
+`--build` (build from source when images are unreachable). Details in the
 [deployment guide](https://doc.nxi.devloom.cn/#/deploy/install-script).
 
 **From source.** The same stack, built locally:
@@ -248,14 +248,21 @@ both `latest` and a numeric tag matching the git ref, and each tag carries
 `linux/amd64` and `linux/arm64`. The gateway is stock nginx plus a mounted config,
 so no image is published for it.
 
-The gateway binds to `127.0.0.1:9080` by default — put a TLS-terminating proxy in
-front, or set `HTTP_BIND=0.0.0.0`. Open <http://localhost:9080> and sign in as
-`admin`; with the source path the password is `Nexusiam@2026`, with the installer
-it is written to `.bootstrap-admin-password`.
+The gateway binds to `0.0.0.0:9080` by default, so the instance is reachable from
+outside the moment the install finishes. That is convenience, not encryption: nginx
+inside the container only listens on 80, so the leg is plain HTTP and TLS needs a
+home — a cloud load balancer terminating HTTPS and forwarding to `HTTP_PORT`, or the
+commented 443 server block in `nginx/nexusiam.conf` with certificates mounted. Pass
+`--bind-loopback` to keep the gateway on the host's loopback behind your own proxy.
+Open <http://localhost:9080> and sign in as `admin`; with the source path the
+password is `Nexusiam@2026`, with the installer it is written to
+`.bootstrap-admin-password`.
 
 > [!CAUTION]
-> That password is a published default. The account is flagged for a forced
-> password change on first sign-in. Change it before exposing the instance.
+> That password is a published default, and the gateway is externally reachable by
+> default, so it is attemptable over the public network as soon as the install ends.
+> The account is flagged for a forced password change: complete it on the first
+> sign-in, as the first step rather than as later hardening.
 
 Schema creation and reference-data seeding run automatically on first boot; no
 manual DDL is needed. An existing database is reconciled additively at startup.

@@ -1,0 +1,5 @@
+# 构建产物与预渲染中间目录，均在仓库根 .gitignore 覆盖范围内；此处再声明一份，
+# 保证只 checkout docs-site 时也不会把中间产物提交上去。
+node_modules/
+dist/
+.prerender/

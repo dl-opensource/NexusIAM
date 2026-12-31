@@ -81,11 +81,11 @@ docker compose -f docker-compose.yml up -d --build
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
-| 控制台与登录页 | <http://localhost:9080> | 网关端口 `HTTP_PORT`，默认仅绑定 `127.0.0.1` |
+| 控制台与登录页 | <http://localhost:9080> | 网关端口 `HTTP_PORT`，默认绑 `0.0.0.0`，外部即可访问 |
 | 文档站 | <http://localhost:9082> | 独立静态容器，默认不启动 |
 | 服务端直连 | <http://localhost:9081> | 端口 `SERVER_PORT`，仅绑定 `127.0.0.1`，供健康检查与内网调试 |
 
-网关默认只监听回环地址。直接对外提供服务把 `HTTP_BIND` 设为 `0.0.0.0`；在其前置一层反向代理则保持默认，见[反向代理与 TLS](../deploy/reverse-proxy.md)。
+网关默认绑 `0.0.0.0`，装完即可从外部访问；但容器内 nginx 只 `listen 80`，这条链路是明文 HTTP，所以对外提供服务前必须二选一补 TLS：由云负载均衡终结 HTTPS 后回源到 `HTTP_PORT`，或启用 `nginx/nexusiam.conf` 里注释的 443 server 块。宿主机已有前置反向代理时把 `HTTP_BIND` 收回 `127.0.0.1`（安装脚本加 `--bind-loopback`），见[反向代理与 TLS](../deploy/reverse-proxy.md)。注意 `--base-url http://localhost:9080` 只影响 issuer 与回调地址，不会收窄端口绑定。
 
 ## 首次登录
 
@@ -97,7 +97,7 @@ docker compose -f docker-compose.yml up -d --build
 | 口令 | 安装脚本：写入 `.bootstrap-admin-password`；源码部署：`Nexusiam@2026` |
 
 > [!CAUTION]
-> `Nexusiam@2026` 是公开写在仓库里的默认值。账号带有强制改密标记，首次登录必须更换口令后才能进入控制台。在完成更换之前，不要把实例暴露到公网。
+> `Nexusiam@2026` 是随仓库公开的默认口令，而网关默认绑 `0.0.0.0`：安装完成的那一刻，这把口令就是公网可尝试的，先到者会占住 `admin` 账号并把它改成自己的口令。账号带强制改密标记，所以首次登录必须立刻完成换密——这一步不是可选加固，而是必须执行的第一步。安装脚本生成的是随机口令（见 `.bootstrap-admin-password`），不受此影响；`BOOTSTRAP_ADMIN_PASSWORD` 只在账号首次创建时生效，已自行改过口令的部署不会再被要求改密。
 
 登录后的界面：
 

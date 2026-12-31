@@ -58,12 +58,16 @@ The equivalent installer script parameter is `--instance`; the details are in th
 
 | Service | Host port | Binding | Configurable |
 | --- | --- | --- | --- |
-| gateway | `HTTP_PORT` (9080) | `127.0.0.1` by default | `HTTP_BIND` |
+| gateway | `HTTP_PORT` (9080) | `0.0.0.0` by default (all interfaces) | `HTTP_BIND` |
 | server | `SERVER_PORT` (9081) | fixed to `127.0.0.1` | nothing (deliberately not offered) |
 | docs | `DOCS_PORT` (9082) | all interfaces by default | `DOCS_BIND` |
 | mysql / redis | not published | reachable inside the container network only | none |
 
-`HTTP_BIND=0.0.0.0` exposes the gateway directly, in which case TLS must be terminated by a cloud load balancer, or the commented 443 server block in `nginx/nexusiam.conf` must be enabled with certificates mounted. Keeping the loopback default is because most production shapes terminate TLS in a front layer; exposing plaintext directly would put the session cookie and the sign-in credentials on an unencrypted channel.
+The gateway binds to `0.0.0.0` by default, which means the instance is reachable from outside the moment `docker compose up -d` finishes. This default was loosened on purpose: the goal is a lower barrier on the first deployment, so the stack is usable as installed without putting an nginx in front of it first. The price is that responsibility for TLS is handed explicitly to whoever deploys the instance. nginx inside the container only does `listen 80`, and Compose does not publish 443 — nothing listens on 443 inside the container, so publishing it would only produce a dead mapping that refuses connections. The default shape is therefore plain HTTP exposed directly, not an encrypted entry point.
+
+A fresh install is reachable straight away, but TLS then has to be added, one of two ways: let a cloud load balancer terminate HTTPS and forward to `${HTTP_PORT}`, or enable the commented 443 server block in `nginx/nexusiam.conf`, put the certificates in `deploy/nginx/certs/` and add the 443 mapping yourself. `SESSION_COOKIE_SECURE` (default `false`) follows wherever TLS terminates: set it to `true` only when the browser really is on https, and leave it `false` on an http origin, otherwise the `Secure` flag conflicts with http and the browser drops the session cookie — the symptom and how to locate it are in the "front proxy and external address" section of [Troubleshooting](../../deploy/troubleshooting.md).
+
+When the host already has a front nginx or load balancer, pull `HTTP_BIND` back to `127.0.0.1` and let that layer terminate 443 and hold the certificates, reverse-proxying to `${HTTP_PORT}`. The installer parameter for it is `--bind-loopback`, and the shapes are laid out in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
 
 The server port offers no binding switch: publishing the backend directly makes the gateway's source-address allow list for `/actuator/` meaningless.
 
