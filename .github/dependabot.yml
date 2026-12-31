@@ -6,6 +6,12 @@ version: 2
 #
 # 服务端与 SDK 是两个独立的 Maven 工程（仓库根没有聚合 pom），必须分别登记；
 # 前端两个工程各自持锁文件，同理。
+#
+# 四个应用侧工程都忽略大版本升级：初次启用时 dependabot 一口气提出 20 个 PR，
+# 其中 Spring Boot 3.3.5→4.2.1、TypeScript 5.6→7.1、marked 12→18 这类跨大版本
+# 改动会直接把构建打挂，真正的 CVE 反而被埋掉。大版本由维护者按发布计划单独评估；
+# security-updates 不看 ignore-conditions，所以大版本中的安全修复仍会照常进来。
+# github-actions 不忽略大版本：action 的主版本号就是它唯一的发布通道。
 
 updates:
   - package-ecosystem: maven
@@ -19,6 +25,9 @@ updates:
     commit-message:
       prefix: build(deps)
     labels: [dependencies, java]
+    ignore-conditions:
+      # 大版本升级由维护者按发布计划单独评估，不自动成 PR。
+      - update-types: version-update:semver-major
     groups:
       # 同一层依赖合并成一个 PR，避免一次 Spring Boot 升级拆成一串噪声。
       # 分组按 pom 里实际存在的 groupId 划分，不写没有依赖的模式。
@@ -46,7 +55,9 @@ updates:
     commit-message:
       prefix: build(deps)
     labels: [dependencies, java]
-
+    ignore-conditions:
+      # 大版本升级由维护者按发布计划单独评估，不自动成 PR。
+      - update-types: version-update:semver-major
   - package-ecosystem: npm
     directory: /console
     schedule:
@@ -58,6 +69,9 @@ updates:
     commit-message:
       prefix: build(deps)
     labels: [dependencies, javascript]
+    ignore-conditions:
+      # 大版本升级由维护者按发布计划单独评估，不自动成 PR。
+      - update-types: version-update:semver-major
     groups:
       antd:
         patterns:
@@ -80,7 +94,9 @@ updates:
     commit-message:
       prefix: build(deps)
     labels: [dependencies, javascript]
-
+    ignore-conditions:
+      # 大版本升级由维护者按发布计划单独评估，不自动成 PR。
+      - update-types: version-update:semver-major
   - package-ecosystem: github-actions
     directory: /
     schedule:
