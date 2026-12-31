@@ -61,26 +61,139 @@
 
 ## Nginx 示例
 
+下面是最小可用配置，与控制台按路由生成的片段（`ForwardAuthDeployHints`）字段一致。
+把 `nexusiam` 换成平台实际地址（同机部署时即网关入口，如 `http://127.0.0.1:9080`），
+`app_backend` 换成被保护应用的地址。
+
 ```nginx
 location / {
-    auth_request /_auth;
-    auth_request_set $auth_user $upstream_http_x_auth_request_user;
-    auth_request_set $auth_email $upstream_http_x_auth_request_email;
-    proxy_set_header X-Auth-Request-User $auth_user;
-    proxy_set_header X-Auth-Request-Email $auth_email;
+    auth_request /_nexusiam_auth;
+    auth_request_set $nxi_user     $upstream_http_x_auth_request_user;
+    auth_request_set $nxi_email    $upstream_http_x_auth_request_email;
+    auth_request_set $nxi_pref     $upstream_http_x_auth_request_preferred_username;
+    auth_request_set $nxi_groups   $upstream_http_x_auth_request_groups;
+    auth_request_set $nxi_uid      $upstream_http_x_auth_request_uid;
+    auth_request_set $nxi_redirect $upstream_http_x_auth_request_redirect;
+    # 只有 401（未认证）跳登录页；403 是已认证但不允许，503 是判定异常，
+    # 两者都不要跳登录页，更不要放行（fail-closed）。
+    error_page 401 = @nexusiam_login;
+
+    # proxy_set_header 会覆盖客户端发来的同名头，这几行同时完成
+    # 「剥离伪造入站头」和「注入可信断言」；变量为空时 nginx 不发送该头。
+    proxy_set_header X-Auth-Request-User               $nxi_user;
+    proxy_set_header X-Auth-Request-Email              $nxi_email;
+    proxy_set_header X-Auth-Request-Preferred-Username $nxi_pref;
+    proxy_set_header X-Auth-Request-Groups             $nxi_groups;
+    proxy_set_header X-Auth-Request-Uid                $nxi_uid;
+
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
     proxy_pass http://app_backend;
 }
 
-location = /_auth {
+# 认证子请求端点：internal 保证外部无法直接访问，只能被 auth_request 内部调用
+location = /_nexusiam_auth {
     internal;
-    proxy_method GET;
+    proxy_pass http://nexusiam/forward-auth/verify;
+    proxy_http_version 1.1;
     proxy_pass_request_body off;
     proxy_set_header Content-Length "";
-    proxy_set_header X-Original-URI $request_uri;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_pass http://nexusiam/forward-auth/verify;
+
+    # 把被代理的原始请求交给平台还原（URI / host / proto / method）
+    proxy_set_header X-Original-URI     $request_uri;
+    proxy_set_header X-Original-URL     $scheme://$host$request_uri;
+    proxy_set_header X-Forwarded-Uri    $request_uri;
+    proxy_set_header X-Forwarded-Host   $host;
+    proxy_set_header X-Forwarded-Proto  $scheme;
+    proxy_set_header X-Forwarded-Method $request_method;
+    proxy_set_header Cookie             $http_cookie;
+
+    # 显式声明这是子请求：平台看到后一律返回 401 + X-Auth-Request-Redirect，
+    # 绝不返回 302（auth_request 子请求返回 3xx 会被 nginx 当成 500）。
+    proxy_set_header X-Auth-Mode subrequest;
+
+    # 防御性清理：绝不让客户端自带的身份断言头进入平台
+    proxy_set_header X-Auth-Request-User               "";
+    proxy_set_header X-Auth-Request-Email              "";
+    proxy_set_header X-Auth-Request-Preferred-Username "";
+    proxy_set_header X-Auth-Request-Groups             "";
+    proxy_set_header X-Auth-Request-Uid                "";
+}
+
+# 401 -> 登录页，地址取自平台的 X-Auth-Request-Redirect
+location @nexusiam_login {
+    if ($nxi_redirect = "") {
+        return 302 http://nexusiam/login;
+    }
+    return 302 $nxi_redirect;
 }
 ```
+
+平台不可达时 `auth_request` 得到 502/504，默认即拒绝访问，不要额外配降级放行分支。
+
+## Traefik 示例
+
+动态配置（file provider）最小可用片段。顺序即执行顺序：先剥离伪造头，再做 forwardAuth。
+
+```yaml
+http:
+  middlewares:
+    # 1) 先剥离客户端伪造的身份断言头（必须排在 forwardAuth 之前）
+    nxi-strip-assertion-headers:
+      headers:
+        customRequestHeaders:
+          X-Auth-Request-User: ""
+          X-Auth-Request-Email: ""
+          X-Auth-Request-Preferred-Username: ""
+          X-Auth-Request-Groups: ""
+          X-Auth-Request-Uid: ""
+    # 2) 认证中间件。Traefik 会自动带上 X-Forwarded-Uri / -Host / -Proto / -Method / -For。
+    #    ?redirect=1 让平台在未登录时直接返回 302 到登录页——Traefik 会把授权服务的
+    #    非 2xx 响应原样返回客户端，浏览器能跟随该 302。
+    #    不要给 Nginx / Envoy 用这个参数，它们的子请求会把 3xx 当成错误。
+    #    判定异常返回 503，Traefik 原样返回客户端即拒绝访问（fail-closed），
+    #    不要把 503 当成未登录去跳登录页。
+    nxi-forward-auth:
+      forwardAuth:
+        address: "http://nexusiam/forward-auth/verify?redirect=1"
+        trustForwardHeader: true
+        # Cookie 必须在名单里，否则平台看不到会话，永远返回 401
+        authRequestHeaders:
+          - "Cookie"
+          - "Accept"
+          - "X-Forwarded-Host"
+          - "X-Forwarded-Proto"
+          - "X-Forwarded-Uri"
+          - "X-Forwarded-Method"
+        # 白名单：只有列在这里的响应头会被 Traefik 复制给上游服务；
+        # 路由的 header_mappings 自定义头名也要一并列出，漏一个上游就收不到。
+        authResponseHeaders:
+          - "X-Auth-Request-User"
+          - "X-Auth-Request-Email"
+          - "X-Auth-Request-Preferred-Username"
+          - "X-Auth-Request-Groups"
+          - "X-Auth-Request-Uid"
+  routers:
+    app:
+      rule: "Host(`app.example.com`)"
+      service: app
+      middlewares:
+        - nxi-strip-assertion-headers   # 必须在 forwardAuth 之前
+        - nxi-forward-auth
+      entryPoints:
+        - websecure
+  services:
+    app:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:8080"   # 换成被保护应用的实际地址
+```
+
+`address` 里的 `nexusiam` 换成平台实际地址。Traefik v2/v3 的 `forwardAuth` 字段
+（`address`、`trustForwardHeader`、`authRequestHeaders`、`authResponseHeaders`）一致，
+与控制台生成的片段相同。
 
 ## 公开基址
 
