@@ -144,17 +144,38 @@ done
 
 # ------------------------------------------------------------------ 环境校验
 
-require_docker() {
-  command -v docker >/dev/null 2>&1 || die "未找到 docker。请先安装 Docker Engine 或 Docker Desktop。"
-  docker info >/dev/null 2>&1 || die "docker 无法连接守护进程。请确认服务已启动，且当前用户有权限（或改用 sudo）。"
+# 容器运行时：优先 docker，没有 docker 时回落 podman（RHEL/Fedora 默认装
+# podman）。只有 docker 的机器上行为与此前完全一致。RUNTIME 供 ps 检查用，
+# COMPOSE 是实际执行的 compose 命令数组。
+RUNTIME=""
+COMPOSE=()
 
-  if docker compose version >/dev/null 2>&1; then
+require_docker() {
+  if command -v docker >/dev/null 2>&1; then
+    RUNTIME="docker"
+    docker info >/dev/null 2>&1 || die "docker 无法连接守护进程。请确认服务已启动，且当前用户有权限（或改用 sudo）。"
+  elif command -v podman >/dev/null 2>&1; then
+    RUNTIME="podman"
+    podman info >/dev/null 2>&1 || die "podman 无法运行。请确认 podman 已正确安装（rootless 时检查 /etc/subuid、/etc/subgid）。"
+  else
+    die "未找到 docker 或 podman。请先安装 Docker Engine / Docker Desktop，或 podman。"
+  fi
+
+  if [ "$RUNTIME" = "docker" ] && docker compose version >/dev/null 2>&1; then
     COMPOSE=(docker compose)
   elif command -v docker-compose >/dev/null 2>&1; then
     COMPOSE=(docker-compose)
     warn "使用 docker-compose v1。外部数据库覆盖层依赖 v2.24.4+ 的 !reset 语法，建议升级到 Docker Compose v2。"
+  elif [ "$RUNTIME" = "podman" ] && podman compose version >/dev/null 2>&1; then
+    # podman compose 是对已装 compose provider 的转发，语义随 provider 而定
+    COMPOSE=(podman compose)
+  elif command -v podman-compose >/dev/null 2>&1; then
+    COMPOSE=(podman-compose)
+    # podman-compose 对 !reset 的支持与 Docker Compose v2 不同：
+    # --external-db 的覆盖层依赖它，必须明确告警而不是静默继续。
+    warn "使用 podman-compose。它对 Compose !reset 标签的支持与 Docker Compose v2 不同；--external-db 的覆盖层依赖 !reset，合并结果可能与预期不一致，建议改用 podman compose（配 docker-compose provider）或 Docker Compose v2。"
   else
-    die "未找到 Docker Compose。请安装 docker-compose-plugin。"
+    die "未找到 Compose。请安装 docker-compose-plugin，或 podman-compose / podman compose 的 provider。"
   fi
 
   if [ "$EXTERNAL_DB" -eq 1 ]; then
@@ -230,11 +251,11 @@ port_listening() {
   return 1
 }
 
-stack_running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
+stack_running() { "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
 
 # 容器名在宿主机上全局唯一，与项目名无关。第二套沿用默认前缀时即使端口已经换开，
 # docker 仍会在 create 阶段报 name already in use，因此提前判掉。
-name_taken() { docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
+name_taken() { "$RUNTIME" ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
 
 # 安装前把「失败得最难看懂」的几件事先问掉：端口冲突表现为 nginx bind 失败，
 # 磁盘写满表现为 MySQL 中途退出，内存不足表现为容器反复被 OOM kill——
@@ -250,7 +271,7 @@ preflight() {
   server_port="${server_port:-${SERVER_PORT:-9081}}"
 
   if [ "$INSTANCE" != "nexusiam" ] && name_taken; then
-    die "已存在名为 ${INSTANCE}-gateway 的容器（可能处于停止状态）。换前缀，或先执行 docker rm ${INSTANCE}-gateway。"
+    die "已存在名为 ${INSTANCE}-gateway 的容器（可能处于停止状态）。换前缀，或先执行 ${RUNTIME} rm ${INSTANCE}-gateway。"
   fi
 
   if stack_running; then
@@ -502,10 +523,10 @@ self_check() {
     *) check_line "管理端点未外泄" 1 "HTTP ${code:-000}：非预期的响应码" ;;
   esac
 
-  if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexusiam-server$'; then
+  if "$RUNTIME" ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexusiam-server$'; then
     check_line "后端容器在跑" 0 "nexusiam-server"
   else
-    check_line "后端容器在跑" 1 "未找到 nexusiam-server；看 docker logs nexusiam-server"
+    check_line "后端容器在跑" 1 "未找到 nexusiam-server；看 ${RUNTIME} logs nexusiam-server"
   fi
 
   if [ "$CHECK_FAIL" -eq 0 ]; then
@@ -536,7 +557,7 @@ wait_healthy() {
     fi
     sleep 5
   done
-  warn "网关在 5 分钟内未就绪。用 docker logs nexusiam-gateway 与 docker logs nexusiam-server 查看原因。"
+  warn "网关在 5 分钟内未就绪。用 ${RUNTIME} logs nexusiam-gateway 与 ${RUNTIME} logs nexusiam-server 查看原因。"
   return 1
 }
 
@@ -560,11 +581,11 @@ NexusIAM 部署完成（镜像标签 ${IMAGE_TAG}，部署文件 ${SOURCE_REF}�
 常用命令（在 ${INSTALL_DIR} 下执行）：
 
   bash install.sh --check           重跑部署自检
-  docker compose logs -f server     查看后端日志
-  docker compose ps                 查看服务状态
-  docker compose pull && docker compose up -d    升级镜像（部署文件不变）
+  ${COMPOSE[*]} logs -f server     查看后端日志
+  ${COMPOSE[*]} ps                 查看服务状态
+  ${COMPOSE[*]} pull && ${COMPOSE[*]} up -d    升级镜像（部署文件不变）
   bash install.sh --base-url ${BASE_URL}         升级镜像与部署文件，沿用现有 .env
-  docker compose down               停止（保留数据）
+  ${COMPOSE[*]} down               停止（保留数据）
 
 必须知道的两件事：
 
@@ -599,7 +620,7 @@ if [ "$BUILD" -eq 1 ]; then fetch_source; else download_deployment_files; fi
 write_env
 
 if [ "$START" -eq 0 ]; then
-  log "已按 --no-start 跳过拉取与启动。进入 ${INSTALL_DIR} 后执行 docker compose up -d。"
+  log "已按 --no-start 跳过拉取与启动。进入 ${INSTALL_DIR} 后执行 ${COMPOSE[*]} up -d。"
   exit 0
 fi
 
