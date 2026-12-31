@@ -7,6 +7,26 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-31
+
+### Added
+- Optional demo dataset (`--with-demo`, `BOOTSTRAP_DEMO_DATA`): six organizations,
+  six users, a static and a rule-driven user group, and two applications, so an
+  evaluation install is not an empty console. Demo passwords are randomly
+  generated with no factory default, one-time credentials are never seeded, and
+  seeding is idempotent and non-fatal by design.
+- Installer pre-flight checks (port conflicts, disk, memory, CPU architecture)
+  and an `install.sh --check` mode that verifies gateway reachability, discovery
+  document issuer, JWKS availability and management-endpoint exposure.
+- `.github/dependabot.yml` for Maven, npm and Actions, with dependency alerts and
+  automated security fixes enabled on the repository.
+- `.github/CODEOWNERS` mapping the security-boundary packages.
+
+### Tests
+- Backend suite grows to 3053 tests; the new `DemoDataBootstrapTest` pins the
+  no-op-when-disabled, no-factory-password, idempotent-rerun and
+  failure-does-not-propagate guarantees.
+
 ## [1.0.2] - 2026-12-31
 
 ### Added

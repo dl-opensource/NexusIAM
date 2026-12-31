@@ -31,6 +31,10 @@ bash install.sh --base-url http://localhost:9080
 
 `--base-url` 是用户浏览器里实际看到的地址。本机验证用 `http://localhost:9080` 即可；对外提供服务必须换成真实域名。
 
+评估功能时建议加 `--with-demo`：额外播种一套虚构的组织、用户、用户组与应用，
+审计链校验、策略分层与职责分离当场可试。演示口令随机生成写入 `.demo-password`，
+正式部署不要开启，细节见[脚本部署](../deploy/install-script.md)的演示数据一节。
+
 ## 路径二：源码 compose
 
 ```bash

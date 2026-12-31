@@ -565,6 +565,14 @@ nexusiam:
     # 控制台客户端是公共客户端（client_authentication_method=NONE + 强制 PKCE），没有 secret；
     # 不要为它加 console-client-secret 配置项，那会误导运维以为能靠口令加固控制台。
     console-client-id: ${BOOTSTRAP_CONSOLE_CLIENT_ID:nexusiam-console}
+    # 演示数据默认关：真实的对外部署不需要一批 demo 账号，多出来的用户与组会污染
+    # 配额统计、目录同步比对和审计检索。只在评估与演示环境打开。
+    demo-data:
+      enabled: ${BOOTSTRAP_DEMO_DATA:false}
+      # 演示口令没有默认值，也永远不会随仓库公开。enabled=true 而这里为空时，
+      # 播种整段跳过并记 WARN：随仓库发一个固定演示口令，等于给每个忘了关开关的
+      # 实例留一把万能钥匙。
+      password: ${BOOTSTRAP_DEMO_PASSWORD:}
 
   cors:
     # 列出开发期控制台 dev server 的源。vite 代理启用 changeOrigin，浏览器视角为同源请求，

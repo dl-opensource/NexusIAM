@@ -203,6 +203,10 @@ bash install.sh --base-url http://localhost:9080
 不需要先查版本号：脚本解析最近一次发布，镜像按 `latest` 拉取，compose 与 `.env`
 模板取自同一个发布标签。需要回退点时用 `--version 1.0.2` 固定。
 
+评估功能时加 `--with-demo`：播种一套虚构的组织、用户、用户组与应用，审计链校验、
+策略分层与职责分离当场可试。演示口令随机生成并写入 `.demo-password`，没有出厂演示口令，
+正式部署请保持关闭。
+
 常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-public`（无前置反代）、
 `--with-docs`（附带本地文档站）、`--registry <repo>`（指向自建或云厂商仓库）、
 `--build`（镜像拉不动时改为源码构建）。完整说明见

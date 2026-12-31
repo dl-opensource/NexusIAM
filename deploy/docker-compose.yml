@@ -131,6 +131,9 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-Nexusiam@2026}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@nexusiam.local}
       BOOTSTRAP_CONSOLE_CLIENT_ID: ${BOOTSTRAP_CONSOLE_CLIENT_ID:-nexusiam-console}
+      # 演示数据只在评估环境打开，口令由部署方指定，不提供可用的出厂默认值。
+      BOOTSTRAP_DEMO_DATA: ${BOOTSTRAP_DEMO_DATA:-false}
+      BOOTSTRAP_DEMO_PASSWORD: ${BOOTSTRAP_DEMO_PASSWORD:-}
       FRONTEND_LOGIN_URL: ${FRONTEND_LOGIN_URL:-http://localhost/login}
       # 邮件/短信/Webhook 里的控制台链接用它拼成绝对地址；不设就会指向开发服务器 5173。
       # 站内信不受影响，前端按自己的源解析相对路径。

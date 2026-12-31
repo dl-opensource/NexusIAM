@@ -1,0 +1,94 @@
+version: 2
+
+# 依赖更新与漏洞修复的自动化。对一个身份平台来说，这条配置的价值不在省事，
+# 而在于让上游 CVE 在影响本产品时立刻变成一条可评审的 PR：没有它，依赖漏洞
+# 只存在于人工翻公告的记忆里。
+#
+# 服务端与 SDK 是两个独立的 Maven 工程（仓库根没有聚合 pom），必须分别登记；
+# 前端两个工程各自持锁文件，同理。
+
+updates:
+  - package-ecosystem: maven
+    directory: /server
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, java]
+    groups:
+      # 同一层依赖合并成一个 PR，避免一次 Spring Boot 升级拆成一串噪声。
+      # 分组按 pom 里实际存在的 groupId 划分，不写没有依赖的模式。
+      spring:
+        patterns:
+          - org.springframework*
+          - org.springdoc
+          - io.micrometer
+      persistence:
+        patterns:
+          - com.baomidou*
+      crypto-identity:
+        patterns:
+          - org.bouncycastle*
+          - com.webauthn4j*
+
+  - package-ecosystem: maven
+    directory: /sdk
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, java]
+
+  - package-ecosystem: npm
+    directory: /console
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, javascript]
+    groups:
+      antd:
+        patterns:
+          - antd
+          - "@ant-design/*"
+      build-tooling:
+        patterns:
+          - typescript
+          - vite
+          - "@vitejs/*"
+
+  - package-ecosystem: npm
+    directory: /docs-site
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, javascript]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+      time: "03:00"
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build(ci)
+    labels: [dependencies]

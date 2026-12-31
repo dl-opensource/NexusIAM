@@ -221,6 +221,12 @@ its images under the `latest` tag and downloads the matching Compose files, so
 the two always come from the same release. Pin with `--version 1.0.2` when you
 need a rollback point.
 
+Evaluating features? Add `--with-demo` to seed a fictional org tree, users, groups
+and applications, so the audit chain, policy tiering and separation of duties are
+clickable immediately. Demo credentials are randomly generated and written to
+`.demo-password`; there is no factory demo password, and production installs
+should leave the flag off.
+
 Flags worth knowing: `--external-db` (existing MySQL/Redis), `--bind-public`
 (no front proxy), `--with-docs` (local documentation container),
 `--registry <repo>` (mirror or self-hosted registry), `--build` (build from

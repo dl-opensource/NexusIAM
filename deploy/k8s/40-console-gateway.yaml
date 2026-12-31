@@ -20,7 +20,7 @@ metadata:
   namespace: nexusiam
   labels:
     app.kubernetes.io/component: console
-    app.kubernetes.io/version: "1.0.2"
+    app.kubernetes.io/version: "1.0.3"
 spec:
   replicas: 2
   selector:
@@ -40,7 +40,7 @@ spec:
       containers:
         - name: console
           # 与 server 同理，Kubernetes 侧固定数字标签，不用 latest。
-          image: devloom0/nexusiam-console:1.0.2
+          image: devloom0/nexusiam-console:1.0.3
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

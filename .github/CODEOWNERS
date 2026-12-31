@@ -1,0 +1,34 @@
+# 评审归属。当前仓库只有一个维护者，因此这份文件现在的作用不是路由，而是
+# 把「哪些位置出问题不会被测试拦住」写清楚：下面这些路径承载的是安全边界与
+# 启动不变量，改动必须逐行评审，而不是等 CI 绿了就合。
+# 加入第二名维护者时，按同样的粒度把归属拆开即可，不必重画结构。
+
+# 认证与会话：登录编排、口令校验、令牌签发。
+/server/src/main/java/com/nexusiam/auth/          @dl-opensource
+
+# 字段加密与密钥体系：KEK/DEK 一旦改错，存量密文永久不可解。
+/server/src/main/java/com/nexusiam/crypto/        @dl-opensource
+
+# 审计链：哈希链的列选取与序列化格式变了，历史链路即无法再验证。
+/server/src/main/java/com/nexusiam/audit/         @dl-opensource
+
+# 租户上下文：隔离靠 Service 层逐条查询手写 tenant_id 条件，没有全局拦截器兜底。
+/server/src/main/java/com/nexusiam/common/tenant/ @dl-opensource
+
+# 授权策略引擎：默认拒绝、DENY 短路、STEP_UP 优先于 ALLOW 的判定次序。
+/server/src/main/java/com/nexusiam/policy/        @dl-opensource
+
+# 启动引导：结构对齐与数据播种。播种失败会以非 0 退出，改动会影响所有存量部署。
+/server/src/main/java/com/nexusiam/bootstrap/     @dl-opensource
+/server/src/main/resources/db/                    @dl-opensource
+
+# 协议接入面：OIDC / SAML / CAS / SCIM 与联邦适配器，对外契约。
+/server/src/main/java/com/nexusiam/sso/           @dl-opensource
+/server/src/main/java/com/nexusiam/app/           @dl-opensource
+
+# 发布与部署：镜像构建、工作流、编排文件。
+/.github/                                         @dl-opensource
+/deploy/                                          @dl-opensource
+
+# 其余路径
+*                                                 @dl-opensource

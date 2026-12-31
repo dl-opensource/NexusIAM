@@ -36,10 +36,12 @@ INSTALL_DIR="/opt/nexusiam"
 WITH_DOCS=0
 BIND_PUBLIC=0
 EXTERNAL_DB=0
+WITH_DEMO=0
 BASE_URL=""
 FORCE_ENV=0
 BUILD=0
 START=1
+CHECK_ONLY=0
 
 log() { printf '\033[1;34m[ nexusiam ]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[ warning ]\033[0m %s\n' "$*" >&2; }
@@ -60,14 +62,20 @@ usage() {
                       --registry registry.cn-hangzhou.aliyuncs.com/devloom 走自建仓库
   --build             官方镜像尚不可用时，检出源码在本地构建后启动
   --with-docs         同时部署本地文档站容器
+  --with-demo         播种演示组织/用户/用户组/应用，口令随机生成并写入 .demo-password
   --bind-public       网关绑定 0.0.0.0（需自行处理 TLS，见 --base-url 说明）
   --external-db       不启动 MySQL 与 Redis，改为使用外部实例
   --force-env         覆盖已存在的 .env（会丢失既有口令与主密钥，慎用）
   --no-start          只准备文件与配置，不拉取镜像、不启动
+  --check             不做安装，只对已部署的实例跑一遍自检并退出
   -h, --help          显示本帮助
 
 未提供 --base-url 时，脚本会尝试交互询问；非交互环境下回落到
 http://localhost:9080 并给出告警，该取值仅适合本机验证，不适合对外提供服务。
+
+--check 读取安装目录 .env 里的 NEXUSIAM_BASE_URL（或用 --base-url 指定），逐项校验
+网关可达、发现文档 issuer 一致、JWKS 有可用公钥、管理端点未从外部匿名可读、后端
+容器在跑。任一项不通过时退出码为 1，可直接用于部署后的验收。
 EOF
 }
 
@@ -81,12 +89,14 @@ while [ $# -gt 0 ]; do
     --dir) INSTALL_DIR="${2:?--dir 需要取值}"; shift 2 ;;
     --base-url) BASE_URL="${2:?--base-url 需要取值}"; shift 2 ;;
     --with-docs) WITH_DOCS=1; shift ;;
+    --with-demo) WITH_DEMO=1; shift ;;
     --bind-public) BIND_PUBLIC=1; shift ;;
     --external-db) EXTERNAL_DB=1; shift ;;
     --force-env) FORCE_ENV=1; shift ;;
     --registry) IMAGE_REPO="${2:?--registry 需要取值}"; shift 2 ;;
     --build) BUILD=1; shift ;;
     --no-start) START=0; shift ;;
+    --check) CHECK_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "未知参数：$1（--help 查看可用选项）" ;;
   esac
@@ -155,6 +165,69 @@ resolve_base_url() {
     warn "未提供 --base-url，回落到 ${BASE_URL}。该取值只适合本机验证：对外提供服务前必须改为真实域名，否则令牌 issuer 与回调地址会指向错误主机。"
   fi
   BASE_URL="${BASE_URL%/}"
+}
+
+# ------------------------------------------------------------------ 前置检查
+
+env_value_of() {
+  # 从已生成的 .env 里读一个键。文件不存在或没有该键时输出空，不报错。
+  local key="$1" file="${INSTALL_DIR}/.env"
+  [ -f "$file" ] || return 0
+  sed -n "s#^${key}=##p" "$file" | tail -1
+}
+
+port_listening() {
+  local port="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -ltn 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"
+    return $?
+  fi
+  if command -v netstat >/dev/null 2>&1; then
+    netstat -ltn 2>/dev/null | grep -qE "[:.]${port}[[:space:]]"
+    return $?
+  fi
+  # 两个工具都没有时判为「未占用」：宁可漏报，也不要在缺工具的机器上拦住安装。
+  return 1
+}
+
+stack_running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexusiam-gateway$'; }
+
+# 安装前把「失败得最难看懂」的几件事先问掉：端口冲突表现为 nginx bind 失败，
+# 磁盘写满表现为 MySQL 中途退出，内存不足表现为容器反复被 OOM kill——
+# 这三类报错都不会指向真实原因。
+preflight() {
+  local http_port docs_port free_kb mem_kb
+  http_port="$(env_value_of HTTP_PORT)"
+  http_port="${http_port:-${HTTP_PORT:-9080}}"
+  docs_port="$(env_value_of DOCS_PORT)"
+  docs_port="${docs_port:-${DOCS_PORT:-9082}}"
+
+  if stack_running; then
+    # 网关已在监听说明这是升级：compose 会原地重建容器，端口占用不是错误。
+    log "检测到 nexusiam-gateway 正在运行，按升级处理，跳过端口检查"
+  else
+    if port_listening "$http_port"; then
+      die "端口 ${http_port} 已被占用，网关起不来。换端口用 HTTP_PORT=9180 bash install.sh ...，或先停掉占用者：ss -ltnp | grep :${http_port}"
+    fi
+    if [ "$WITH_DOCS" -eq 1 ] && port_listening "$docs_port"; then
+      die "端口 ${docs_port} 已被占用，文档站起不来。换端口用 DOCS_PORT=9182 ...，或去掉 --with-docs 改读公共文档站。"
+    fi
+  fi
+
+  free_kb="$(df -Pk "${INSTALL_DIR}" 2>/dev/null | awk 'NR == 2 {print $4}')"
+  if [ -n "${free_kb:-}" ] && [ "${free_kb}" -lt 4194304 ]; then
+    warn "${INSTALL_DIR} 所在分区可用空间约 $((free_kb / 1048576)) GB。镜像、数据库与日志合计通常需要 4 GB 以上；空间不足会让 MySQL 在写入中途失败，而不是在启动时报错。"
+  fi
+
+  mem_kb="$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)"
+  if [ -n "${mem_kb:-}" ] && [ "${mem_kb}" -lt 2097152 ]; then
+    warn "物理内存不足 2 GB。后端按 mem_limit 起 JVM，MySQL 与 Redis 还要各自的空间，低配机器上更稳的做法是用 --external-db 指向已有实例。"
+  fi
+
+  case "$(uname -m)" in
+    x86_64 | aarch64 | arm64) : ;;
+    *) warn "当前架构 $(uname -m) 不在官方镜像的构建目标内（linux/amd64、linux/arm64）。拉取失败时用 --build 本地构建。" ;;
+  esac
 }
 
 # ------------------------------------------------------------------ 文件准备
@@ -239,14 +312,20 @@ write_env() {
   local env_file="${COMPOSE_DIR}/.env"
   if [ -f "$env_file" ] && [ "$FORCE_ENV" -eq 0 ]; then
     log "沿用已存在的 ${env_file}（--force-env 可覆盖）"
+    if [ "$WITH_DEMO" -eq 1 ] && ! grep -q '^BOOTSTRAP_DEMO_DATA=true' "$env_file"; then
+      warn "已沿用现有 .env，--with-demo 没有生效：演示开关不在里面。要么手工把 BOOTSTRAP_DEMO_DATA 置 true 并填 BOOTSTRAP_DEMO_PASSWORD 后重启 server，要么用 --force-env 重新生成（会替换主密钥与全部口令，仅限还没有真实数据的实例）。"
+    fi
     return
   fi
   [ -f "$env_file" ] && warn "--force-env 将覆盖既有 .env：原主密钥与口令会被替换，已入库的加密数据将无法解密。"
 
-  local master_key root_password admin_password rp_id
+  local master_key root_password admin_password demo_password rp_id
   master_key="$(random_hex 32)"
   root_password="$(random_hex 12)"
   admin_password="$(random_admin_password)"
+  # 不给出厂演示口令：演示账号的口令同样是随机生成，只落进 600 权限的文件。
+  demo_password=""
+  [ "$WITH_DEMO" -eq 1 ] && demo_password="$(random_admin_password)"
   rp_id="$(host_of "$BASE_URL")"
 
   umask 077
@@ -262,6 +341,8 @@ write_env() {
     -e "s#^CORS_ALLOWED_ORIGINS=.*#CORS_ALLOWED_ORIGINS=${BASE_URL}#" \
     -e "s#^WEBAUTHN_RP_ID=.*#WEBAUTHN_RP_ID=${rp_id}#" \
     -e "s#^BOOTSTRAP_ADMIN_PASSWORD=.*#BOOTSTRAP_ADMIN_PASSWORD=${admin_password}#" \
+    -e "s#^BOOTSTRAP_DEMO_DATA=.*#BOOTSTRAP_DEMO_DATA=$( [ "$WITH_DEMO" -eq 1 ] && echo true || echo false )#" \
+    -e "s#^BOOTSTRAP_DEMO_PASSWORD=.*#BOOTSTRAP_DEMO_PASSWORD=${demo_password}#" \
     -e "s#^HTTP_BIND=.*#HTTP_BIND=$( [ "$BIND_PUBLIC" -eq 1 ] && echo 0.0.0.0 || echo 127.0.0.1 )#" \
     -e "s#^SPRING_PROFILES_ACTIVE=.*#SPRING_PROFILES_ACTIVE=prod#" \
     -e "s#^SESSION_COOKIE_SECURE=.*#SESSION_COOKIE_SECURE=$( case "$BASE_URL" in https://*) echo true ;; *) echo false ;; esac )#" \
@@ -270,9 +351,81 @@ write_env() {
 
   printf '%s' "$admin_password" > "${COMPOSE_DIR}/.bootstrap-admin-password"
   chmod 600 "${COMPOSE_DIR}/.bootstrap-admin-password"
+  if [ -n "$demo_password" ]; then
+    printf '%s' "$demo_password" > "${COMPOSE_DIR}/.demo-password"
+    chmod 600 "${COMPOSE_DIR}/.demo-password"
+  fi
 
   log "已生成 ${env_file}（权限 600）"
   log "主密钥、数据库口令与管理员口令已随机生成；管理员口令同时存于 .bootstrap-admin-password"
+}
+
+# ------------------------------------------------------------------ 部署自检
+
+resolve_check_base_url() {
+  local from_env
+  from_env="$(env_value_of NEXUSIAM_BASE_URL)"
+  if [ -n "$from_env" ]; then
+    BASE_URL="${from_env%/}"
+    return
+  fi
+  [ -n "$BASE_URL" ] || die "确定不了访问地址：${INSTALL_DIR}/.env 里没有 NEXUSIAM_BASE_URL，请加 --base-url <url>。"
+  BASE_URL="${BASE_URL%/}"
+}
+
+CHECK_FAIL=0
+
+check_line() {
+  # 用法：check_line <说明> <0 表示通过> <取值或提示>
+  local label="$1" ok="$2" detail="$3"
+  if [ "$ok" = "0" ]; then
+    printf '  \033[32mOK  \033[0m %s  %s\n' "$label" "$detail"
+  else
+    printf '  \033[31mFAIL\033[0m %s  %s\n' "$label" "$detail"
+    CHECK_FAIL=1
+  fi
+}
+
+self_check() {
+  local code issuer keys
+  CHECK_FAIL=0
+  log "部署自检 ${BASE_URL}"
+
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 "${BASE_URL}/" 2>/dev/null || true)"
+  check_line "网关可达" "$([ "$code" = "200" ] && echo 0 || echo 1)" "HTTP ${code:-000}"
+
+  # issuer 与访问地址不一致是最常见的一类故障：令牌能签发，但下游应用一律校验失败。
+  issuer="$(curl -s -m 10 "${BASE_URL}/.well-known/openid-configuration" 2>/dev/null \
+    | sed -n 's/.*"issuer"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' || true)"
+  if [ -n "$issuer" ] && [ "${issuer%/}" = "${BASE_URL}" ]; then
+    check_line "发现文档 issuer 一致" 0 "$issuer"
+  else
+    check_line "发现文档 issuer 一致" 1 "期望 ${BASE_URL}，实际 ${issuer:-未取到}；检查前置层是否转发 Host 与 X-Forwarded-Proto"
+  fi
+
+  keys="$(curl -s -m 10 "${BASE_URL}/oauth2/jwks" 2>/dev/null | grep -c '"kid"' || true)"
+  check_line "签名公钥可取" "$([ "${keys:-0}" -gt 0 ] && echo 0 || echo 1)" "${keys:-0} 把密钥"
+
+  code="$(curl -s -o /dev/null -w '%{http_code}' -m 10 "${BASE_URL}/actuator/env" 2>/dev/null || true)"
+  case "$code" in
+    401 | 403 | 404) check_line "管理端点未外泄" 0 "HTTP ${code:-000}" ;;
+    000) check_line "管理端点未外泄" 1 "请求失败，无法判定" ;;
+    200) check_line "管理端点未外泄" 1 "HTTP 200：/actuator/env 可匿名读取，收紧 management 暴露面" ;;
+    *) check_line "管理端点未外泄" 1 "HTTP ${code:-000}：非预期的响应码" ;;
+  esac
+
+  if docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexusiam-server$'; then
+    check_line "后端容器在跑" 0 "nexusiam-server"
+  else
+    check_line "后端容器在跑" 1 "未找到 nexusiam-server；看 docker logs nexusiam-server"
+  fi
+
+  if [ "$CHECK_FAIL" -eq 0 ]; then
+    log "自检全部通过"
+  else
+    warn "自检有未通过项，按上面的提示逐条处理。"
+  fi
+  return "$CHECK_FAIL"
 }
 
 # ------------------------------------------------------------------ 启动
@@ -313,9 +466,11 @@ NexusIAM 部署完成（镜像标签 ${IMAGE_TAG}，部署文件 ${SOURCE_REF}�
   安装目录         ${INSTALL_DIR}
   配置文件         ${INSTALL_DIR}/.env
   数据卷           nexusiam-mysql-data / nexusiam-redis-data / nexusiam-data
+  演示账号         $( [ "$WITH_DEMO" -eq 1 ] && echo 'demo.* 共 6 个，口令见 ${INSTALL_DIR}/.demo-password' || echo '未启用（评估时可加 --with-demo）' )
 
 常用命令（在 ${INSTALL_DIR} 下执行）：
 
+  bash install.sh --check           重跑部署自检
   docker compose logs -f server     查看后端日志
   docker compose ps                 查看服务状态
   docker compose pull && docker compose up -d    升级镜像（部署文件不变）
@@ -333,11 +488,20 @@ EOF
 # ------------------------------------------------------------------ 主流程
 
 require_docker
+
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  COMPOSE_DIR="${INSTALL_DIR}"
+  resolve_check_base_url
+  self_check
+  exit $?
+fi
+
 resolve_base_url
 log "安装目录 ${INSTALL_DIR}"
 mkdir -p "$INSTALL_DIR"
 keep_installer
 COMPOSE_DIR="${INSTALL_DIR}"
+preflight
 if [ "$BUILD" -eq 1 ]; then fetch_source; else download_deployment_files; fi
 write_env
 
@@ -358,4 +522,5 @@ log "启动服务"
 compose up -d
 
 wait_healthy || true
+self_check || true
 summary
