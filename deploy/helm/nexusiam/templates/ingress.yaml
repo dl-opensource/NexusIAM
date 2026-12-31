@@ -1,0 +1,93 @@
+{{- if .Values.ingress.enabled -}}
+{{- if not .Values.gateway.enabled -}}
+{{- fail "ingress.enabled requires gateway.enabled: the only backend this chart routes to is the gateway Service." -}}
+{{- end -}}
+{{- $ann := dict -}}
+{{- range $key, $value := .Values.ingress.annotations -}}
+{{- $_ := set $ann $key $value -}}
+{{- end -}}
+{{- $_ := set $ann "nginx.ingress.kubernetes.io/proxy-body-size" .Values.gateway.config.clientMaxBodySize -}}
+{{- if and .Values.ingress.tls.enabled (not (hasKey $ann "nginx.ingress.kubernetes.io/ssl-redirect")) -}}
+{{- $_ := set $ann "nginx.ingress.kubernetes.io/ssl-redirect" "true" -}}
+{{- end -}}
+{{- if and .Values.ingress.wildcard.enabled (not (hasKey $ann "nginx.ingress.kubernetes.io/use-regex")) -}}
+{{- $_ := set $ann "nginx.ingress.kubernetes.io/use-regex" "true" -}}
+{{- end -}}
+{{- with .Values.ingress.tls.clusterIssuer -}}
+{{- $_ := set $ann "cert-manager.io/cluster-issuer" . -}}
+{{- end -}}
+{{- $hosts := list -}}
+{{- $gwPort := int .Values.gateway.service.port -}}
+{{- $hosts = append $hosts .Values.ingress.host -}}
+{{- if .Values.ingress.wildcard.enabled -}}
+{{- $hosts = append $hosts (printf "*.%s" .Values.ingress.host) -}}
+{{- end -}}
+{{- range .Values.ingress.extraHosts -}}
+{{- $hosts = append $hosts . -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nexusiam.fullname" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml $ann | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        {{- range $host := $hosts }}
+        - {{ $host | quote }}
+        {{- end }}
+      # cert-manager writes this Secret when tls.clusterIssuer is set; otherwise create
+      # it yourself or the controller serves its default certificate and every client
+      # sees an issuer/host mismatch.
+      secretName: {{ .Values.ingress.tls.secretName | quote }}
+    {{- with .Values.ingress.extraTls }}
+    # Additional blocks, each with its own hosts list and Secret.
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nexusiam.gatewayName" . }}
+                port:
+                  number: {{ .Values.gateway.service.port }}
+{{- if .Values.ingress.wildcard.enabled }}
+    # Wildcard tenant entry point: every sub-domain reaches the same backend and
+    # TenantResolveFilter picks the tenant from the Host header.
+    - host: {{ printf "*.%s" .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nexusiam.gatewayName" . }}
+                port:
+                  number: {{ .Values.gateway.service.port }}
+{{- end }}
+{{- range .Values.ingress.extraHosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "nexusiam.gatewayName" $ }}
+                port:
+                  number: {{ $gwPort }}
+{{- end }}
+{{- end }}

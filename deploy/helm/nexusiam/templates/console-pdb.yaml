@@ -1,0 +1,14 @@
+{{- if and .Values.console.enabled .Values.console.pdb.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "nexusiam.consoleName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "console") | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.console.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "console") | nindent 6 }}
+{{- end }}

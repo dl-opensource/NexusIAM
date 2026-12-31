@@ -1,0 +1,109 @@
+{{- if .Values.datastore.bundled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexusiam.mysqlName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "mysql" "tier" "datastore") | nindent 4 }}
+spec:
+  # Headless, as in deploy/k8s/20-datastore.yaml. The server connects through this name
+  # from the JDBC URL; it resolves to the single pod IP.
+  clusterIP: None
+  selector:
+    {{- include "nexusiam.selectorLabels" (dict "root" . "component" "mysql") | nindent 4 }}
+  ports:
+    - name: mysql
+      port: {{ .Values.mysql.service.port }}
+      targetPort: mysql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "nexusiam.mysqlName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "mysql" "tier" "datastore") | nindent 4 }}
+spec:
+  serviceName: {{ include "nexusiam.mysqlName" . }}
+  replicas: {{ .Values.mysql.replicas }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "mysql") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nexusiam.componentLabels" (dict "root" . "component" "mysql" "tier" "datastore") | nindent 8 }}
+      annotations:
+        {{- with .Values.commonPodAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "nexusiam.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.mysql.podSecurityContext | nindent 8 }}
+      containers:
+        - name: mysql
+          image: {{ include "nexusiam.mysqlImage" . | quote }}
+          imagePullPolicy: {{ include "nexusiam.pullPolicy" (dict "root" . "image" .Values.image.mysql) }}
+          args:
+            {{- toYaml .Values.mysql.args | nindent 12 }}
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nexusiam.secretRefName" . }}
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.auth.database | quote }}
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+            initialDelaySeconds: {{ .Values.mysql.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mysql.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.mysql.readinessProbe.timeoutSeconds }}
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p$MYSQL_ROOT_PASSWORD"]
+            initialDelaySeconds: {{ .Values.mysql.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mysql.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.mysql.livenessProbe.timeoutSeconds }}
+          securityContext:
+            {{- toYaml .Values.mysql.containerSecurityContext | nindent 12 }}
+      {{- with .Values.mysql.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mysql.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.mysql.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          {{- toYaml .Values.mysql.persistence.accessModes | nindent 10 }}
+        {{- with .Values.mysql.persistence.storageClassName }}
+        # null/"" keeps the cluster default StorageClass, which is fine for a
+        # single-writer database volume.
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mysql.persistence.size | quote }}
+{{- end }}

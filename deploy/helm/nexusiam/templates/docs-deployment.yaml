@@ -1,0 +1,85 @@
+{{- if .Values.docs.enabled -}}
+{{- $version := include "nexusiam.appVersion" . -}}
+# The documentation site is not part of deploy/k8s (the raw manifests skip it, which is
+# why docs.enabled defaults to false). This workload follows the console container:
+# docs-site/Dockerfile is the same non-root nginx listening on 8080.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexusiam.docsName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "docs" "version" $version) | nindent 4 }}
+spec:
+  replicas: {{ .Values.docs.replicas }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "docs") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nexusiam.componentLabels" (dict "root" . "component" "docs" "version" $version) | nindent 8 }}
+      annotations:
+        {{- with .Values.commonPodAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.docs.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "nexusiam.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.docs.podSecurityContext | nindent 8 }}
+      containers:
+        - name: docs
+          image: {{ include "nexusiam.docsImage" . | quote }}
+          imagePullPolicy: {{ include "nexusiam.pullPolicy" (dict "root" . "image" .Values.image.docs) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.docs.containerPort }}
+          env:
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+          resources:
+            {{- toYaml .Values.docs.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.docs.readinessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.docs.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.docs.readinessProbe.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.docs.livenessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.docs.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.docs.livenessProbe.periodSeconds }}
+          securityContext:
+            {{- toYaml .Values.docs.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: cache
+              mountPath: {{ .Values.docs.tmpDir | quote }}
+            - name: nginx-run
+              mountPath: {{ .Values.docs.runDir | quote }}
+            - name: nginx-cache
+              mountPath: {{ .Values.docs.cacheDir | quote }}
+      volumes:
+        - name: cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+      {{- with .Values.docs.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.docs.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.docs.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

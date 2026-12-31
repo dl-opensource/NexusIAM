@@ -1,0 +1,93 @@
+{{- if .Values.console.enabled -}}
+{{- $version := include "nexusiam.appVersion" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexusiam.consoleName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "console" "version" $version) | nindent 4 }}
+spec:
+  replicas: {{ .Values.console.replicas }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "console") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nexusiam.componentLabels" (dict "root" . "component" "console" "version" $version) | nindent 8 }}
+      annotations:
+        {{- with .Values.commonPodAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.console.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "nexusiam.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.console.podSecurityContext | nindent 8 }}
+      containers:
+        - name: console
+          image: {{ include "nexusiam.consoleImage" . | quote }}
+          imagePullPolicy: {{ include "nexusiam.pullPolicy" (dict "root" . "image" .Values.image.console) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.console.containerPort }}
+          env:
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+            {{- with .Values.console.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.console.resources | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.console.readinessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.console.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.console.readinessProbe.periodSeconds }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.console.livenessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.console.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.console.livenessProbe.periodSeconds }}
+          securityContext:
+            {{- toYaml .Values.console.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            # The root filesystem is read-only, so nginx needs writable scratch for its
+            # temp paths, pid file and cache. Removing these mounts stops the container.
+            - name: cache
+              mountPath: {{ .Values.console.tmpDir | quote }}
+            - name: nginx-run
+              mountPath: {{ .Values.console.runDir | quote }}
+            - name: nginx-cache
+              mountPath: {{ .Values.console.cacheDir | quote }}
+            {{- with .Values.console.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        {{- with .Values.console.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.console.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.console.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.console.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

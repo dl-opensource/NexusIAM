@@ -1,0 +1,16 @@
+{{- if .Values.server.pdb.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "nexusiam.serverName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  # Voluntary disruptions (node drains, cluster upgrades) may never take the last
+  # replica down. Setting this equal to the replica count blocks drains entirely.
+  minAvailable: {{ .Values.server.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "server") | nindent 6 }}
+{{- end }}

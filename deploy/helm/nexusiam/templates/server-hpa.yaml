@@ -1,0 +1,31 @@
+{{- if .Values.server.autoscaling.enabled -}}
+{{- $metrics := list -}}
+{{- if .Values.server.autoscaling.targetCPUUtilizationPercentage -}}
+{{- $metrics = append $metrics (dict "type" "Resource" "resource" (dict "name" "cpu" "target" (dict "type" "Utilization" "averageUtilization" (int .Values.server.autoscaling.targetCPUUtilizationPercentage)))) -}}
+{{- end -}}
+{{- if .Values.server.autoscaling.targetMemoryUtilizationPercentage -}}
+{{- $metrics = append $metrics (dict "type" "Resource" "resource" (dict "name" "memory" "target" (dict "type" "Utilization" "averageUtilization" (int .Values.server.autoscaling.targetMemoryUtilizationPercentage)))) -}}
+{{- end -}}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "nexusiam.serverName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "nexusiam.serverName" . }}
+  minReplicas: {{ .Values.server.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.server.autoscaling.maxReplicas }}
+  # Scaling out past one is only safe with secrets.masterKey set: a pod that generates
+  # its own KEK cannot decrypt what another replica wrote.
+  metrics:
+    {{- toYaml $metrics | nindent 4 }}
+  {{- with .Values.server.autoscaling.behavior }}
+  behavior:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

@@ -1,0 +1,222 @@
+{{- if and .Values.gateway.enabled (not .Values.gateway.config.existingConfigMap) -}}
+{{- if not .Values.console.enabled -}}
+{{- fail "gateway.enabled requires console.enabled: the bundled nginx config declares an nexusiam_console upstream, and nginx exits at start-up when an upstream host name does not resolve." -}}
+{{- end -}}
+{{/*
+Authoritative issuer hosts: the ingress host when the chart publishes one, otherwise the
+host of config.baseUrl, plus anything added under gateway.config.issuerRedirectHosts.
+The first entry is the redirect target.
+*/}}
+{{- $hosts := list -}}
+{{- if .Values.ingress.enabled -}}
+{{- $hosts = append $hosts .Values.ingress.host -}}
+{{- else -}}
+{{- $hosts = append $hosts (include "nexusiam.baseHost" .) -}}
+{{- end -}}
+{{- range $extra := .Values.gateway.config.issuerRedirectHosts -}}
+{{- $hosts = append $hosts $extra -}}
+{{- end -}}
+{{- $hosts = $hosts | compact | uniq -}}
+{{- $primary := $hosts | first -}}
+{{- $target := .Values.gateway.config.issuerRedirectTarget | default (printf "https://%s" $primary) -}}
+{{- $serverUpstream := printf "%s:%v" (include "nexusiam.serverName" .) .Values.server.service.port -}}
+{{- $consoleUpstream := printf "%s:%v" (include "nexusiam.consoleName" .) .Values.console.service.port -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexusiam.gatewayConfigName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+data:
+  proxy-common.inc: |
+    proxy_http_version 1.1;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $nexusiam_client_ip;
+    # Overwrite rather than append: the backend IpUtils takes the left-most XFF value
+    # with no trusted-proxy check, so appending lets a client-supplied
+    # "X-Forwarded-For: 1.2.3.4" become the recorded IP in audit logs, login history,
+    # rate-limit keys, lockout counters, UEBA baselines, IP reputation and CIDR
+    # policy conditions. Overwriting keeps XFF a single element: the real client IP.
+    proxy_set_header X-Forwarded-For   $nexusiam_client_ip;
+    # Keep if present, fall back to $scheme. This layer only listens on 8080, so
+    # $scheme is always http; overwriting would erase the https that the Ingress
+    # terminated, making request.isSecure() false so cookies derived per request
+    # (NXI_LINK_TOKEN) lose their Secure flag on an HTTPS deployment.
+    # The map lives in default.conf because it must sit in the http context.
+    proxy_set_header X-Forwarded-Proto $nexusiam_forwarded_proto;
+    proxy_set_header X-Forwarded-Host  $host;
+    proxy_set_header X-Forwarded-Port  $server_port;
+    proxy_set_header Connection        "";
+    proxy_connect_timeout 5s;
+    proxy_send_timeout    60s;
+    proxy_read_timeout    60s;
+    proxy_buffering       off;
+    proxy_request_buffering off;
+  # This whole ConfigMap is mounted at /etc/nginx/conf.d and the image's nginx.conf
+  # includes /etc/nginx/conf.d/*.conf, so only http-context directives may appear here.
+  # Do not add a key named nginx.conf: *.conf would pull it into http {} and nginx
+  # refuses to start with "worker_processes directive is not allowed here".
+  # pid, worker_processes and mime.types come from the image; the non-root writable
+  # paths are declared below.
+  default.conf: |
+    upstream nexusiam_server  { server {{ $serverUpstream }} max_fails=3 fail_timeout=10s; keepalive 32; }
+    # Service port (80 -> targetPort 8080), not the container port.
+    upstream nexusiam_console { server {{ $consoleUpstream }}  max_fails=3 fail_timeout=10s; }
+
+    server_tokens off;
+
+    # Non-root runtime: the image's /var/cache/nginx is owned by root, so the process
+    # cannot create its sub-directories. Every temp path goes under the mounted
+    # emptyDir at /tmp.
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path       /tmp/proxy;
+    fastcgi_temp_path     /tmp/fastcgi;
+    uwsgi_temp_path       /tmp/uwsgi;
+    scgi_temp_path        /tmp/scgi;
+
+    # ---- the single issuer host (kept aligned with deploy/nginx/nexusiam.conf) ----
+    # The authorization server has one global issuer (NEXUSIAM_ISSUER, falling back to
+    # NEXUSIAM_BASE_URL), fixed at start-up and independent of the request host.
+    # OIDC Discovery 4.3 and RFC 8414 3.3 require the issuer in the metadata document
+    # to equal the URL used to fetch it. This server accepts every host and
+    # proxy-common.inc forwards Host verbatim, so without this redirect a tenant domain
+    # asking for /.well-known/openid-configuration would get the main domain's document
+    # and strict clients (ClientRegistrations.fromIssuerLocation) refuse to start.
+    # An empty value means "this is the authoritative host, do not redirect".
+    # When you change the deployment domain, edit the default target and the matching
+    # key below: the chart derives both from the same values entry.
+    map $host $nexusiam_issuer_redirect {
+        default                       "{{ $target }}";
+{{- range $h := $hosts }}
+        "{{ $h }}"                    "";
+{{- if $.Values.ingress.wildcard.enabled }}
+        # Dots escaped: unescaped they would match any character.
+        "~^[^.]+\.{{ $h | replace "." "\\." }}$"  "";
+{{- end }}
+{{- end }}
+        "localhost"                   "";
+        "127.0.0.1"                   "";
+    }
+
+    # Real client IP.
+    #
+    # The gateway is not the edge: traffic reaches it through the Ingress, which sets
+    # X-Real-IP from its own TCP peer (the actual client), so the header cannot be
+    # forged by the client. When X-Real-IP is absent (gateway reached directly, or
+    # another LB in front without use-forwarded-headers) fall back to this layer's
+    # $remote_addr.
+    #
+    # Not $proxy_add_x_forwarded_for: that appends, and the backend reads the
+    # left-most entry, which would be the client-supplied one.
+    map $http_x_real_ip $nexusiam_client_ip {
+        default $http_x_real_ip;
+        ""      $remote_addr;
+    }
+
+    # Edge protocol. TLS terminates at the Ingress and this container only listens on
+    # 8080, so $scheme is http; using it unconditionally would erase the https the
+    # Ingress recorded, and FederationLoginService.writeLinkTokenCookie's
+    # .secure(request.isSecure()) would drop the Secure flag from NXI_LINK_TOKEN.
+    # Valid only while the Ingress overwrites X-Forwarded-Proto (ingress-nginx does,
+    # with $scheme, unless use-forwarded-headers is enabled), which is what keeps a
+    # client-forged value out.
+    map $http_x_forwarded_proto $nexusiam_forwarded_proto {
+        default $http_x_forwarded_proto;
+        ""      $scheme;
+    }
+
+    # Non-root: listen on 8080 inside the container; 80/443 come from the Service and
+    # the Ingress.
+    server {
+        listen {{ .Values.gateway.containerPort }};
+        server_name _;
+
+        client_max_body_size {{ .Values.gateway.config.clientMaxBodySize }};
+        access_log /dev/stdout;
+        error_log  /dev/stderr warn;
+
+        gzip on;
+        gzip_vary on;
+        gzip_min_length 1024;
+        gzip_types text/plain text/css application/json application/javascript application/xml
+                   image/svg+xml font/woff2;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+        # Only the two discovery documents are redirected. /oauth2/jwks is host
+        # independent public keys, so a 302 would only break SDKs that do not follow
+        # redirects; /oauth2/authorize and /oauth2/token resolve the tenant from
+        # client_id, and a cross-origin redirect would invalidate the state parameter.
+        location = /.well-known/openid-configuration {
+            if ($nexusiam_issuer_redirect != "") {
+                return 302 $nexusiam_issuer_redirect$request_uri;
+            }
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location = /.well-known/oauth-authorization-server {
+            if ($nexusiam_issuer_redirect != "") {
+                return 302 $nexusiam_issuer_redirect$request_uri;
+            }
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+
+        # The trailing (/|$) is required: the userinfo endpoint is /userinfo with no
+        # trailing slash. Written as ^/(oauth2|connect|userinfo|\.well-known)/ it does
+        # not match /userinfo, which then falls through to location / and is served by
+        # the console SPA - the OIDC client receives index.html instead of JSON.
+        location ~ ^/(oauth2|connect|userinfo|\.well-known)(/|$) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location ~ ^/(saml2|cas|forward-auth|scim)/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # Only /sso/upstream/* belongs to the backend, never all of /sso/: the console
+        # owns /sso/apps, /sso/tokens, /sso/upstream-idps and six more routes, and
+        # forwarding all of /sso/ makes their deep links render the backend's
+        # {"code":1002,...} JSON.
+        location ~ ^/sso/upstream(/|$) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location /api/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # The open API is called with an application access token, not a console
+        # session. Without this block the request hits location / and the caller gets
+        # index.html.
+        location /open/ {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        location ~ ^/(v3/api-docs|swagger-ui) {
+            proxy_pass http://nexusiam_server;
+            include /etc/nginx/conf.d/proxy-common.inc;
+        }
+        # Not exposed through the gateway: kubelet probes hit Pod:8080 directly and
+        # Prometheus scrapes the pod per the annotations in server-deployment.yaml.
+        # In front of the Ingress $remote_addr is the Ingress pod, so an
+        # allowlist based on source address does not hold at this layer.
+        location /actuator/ {
+            return 404;
+        }
+        location / {
+            proxy_pass http://nexusiam_console;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $nexusiam_client_ip;
+            proxy_set_header X-Forwarded-For $nexusiam_client_ip;
+            proxy_set_header X-Forwarded-Proto $nexusiam_forwarded_proto;
+        }
+    }
+{{- range $key, $value := .Values.gateway.config.extra }}
+  {{ $key }}: {{ $value | quote }}
+{{- end }}
+{{- end }}

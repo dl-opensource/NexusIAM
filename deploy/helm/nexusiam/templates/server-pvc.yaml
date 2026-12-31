@@ -1,0 +1,26 @@
+{{- if and .Values.server.persistence.enabled (not .Values.server.persistence.claimName) -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "nexusiam.pvcName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  # ReadWriteMany is mandatory with config.storageType=local and more than one replica:
+  # every pod writes uploads and reads the KEK file through the same path. With a
+  # ReadWriteOnce class the second pod stays in Pending waiting for an attach that the
+  # first pod will not release.
+  accessModes:
+    {{- toYaml .Values.server.persistence.accessModes | nindent 4 }}
+  {{- with .Values.server.persistence.storageClassName }}
+  # Deliberately omitted by default so the cluster's default StorageClass serves the
+  # claim. If that class cannot provision RWX (most block-storage classes cannot),
+  # either name an RWX-capable class here or move to config.storageType=s3 and set
+  # server.persistence.enabled=false.
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.server.persistence.size | quote }}
+{{- end }}

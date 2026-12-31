@@ -1,0 +1,23 @@
+{{- if .Values.console.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexusiam.consoleName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "console") | nindent 4 }}
+  {{- with .Values.console.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.console.service.type }}
+  selector:
+    {{- include "nexusiam.selectorLabels" (dict "root" . "component" "console") | nindent 4 }}
+  ports:
+    - name: http
+      # 80 here is what the gateway's nexusiam_console upstream points at; the
+      # container listens on 8080.
+      port: {{ .Values.console.service.port }}
+      targetPort: http
+{{- end }}

@@ -1,0 +1,96 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- $ns := include "nexusiam.namespace" . -}}
+{{- if .Values.networkPolicy.denyIngress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-default-deny-ingress" (include "nexusiam.fullname" .) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "nexusiam.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+{{- end }}
+{{- if .Values.networkPolicy.allowServerIngress.enabled }}
+---
+# Minimal reachable topology: only the gateway and the console may talk to the server,
+# and only the server may talk to the datastores.
+#
+# These selectors match on app.kubernetes.io/component alone, exactly as
+# deploy/k8s/00-namespace.yaml does, so a second release in the same namespace would be
+# covered by this release's policies. Keep one release per namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-allow-server-ingress" (include "nexusiam.fullname" .) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "nexusiam.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: server
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: gateway
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: console
+      ports:
+        - protocol: TCP
+          port: {{ .Values.server.containerPort }}
+{{- end }}
+{{- if .Values.networkPolicy.allowGatewayIngress }}
+---
+# Not present in deploy/k8s: the upstream policies never open the gateway to the Ingress
+# controller, so with default-deny in place cluster ingress cannot reach it. Add the
+# controller's pod selector here to make the published route actually work.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-allow-gateway-ingress" (include "nexusiam.fullname" .) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "nexusiam.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: gateway
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml .Values.networkPolicy.allowGatewayIngress | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.gateway.containerPort }}
+{{- end }}
+{{- if and .Values.datastore.bundled .Values.networkPolicy.allowDatastoreIngress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-allow-datastore-ingress" (include "nexusiam.fullname" .) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "nexusiam.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tier: datastore
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: server
+      ports:
+        - protocol: TCP
+          port: {{ .Values.mysql.service.port }}
+        - protocol: TCP
+          port: {{ .Values.redis.service.port }}
+{{- end }}
+{{- end }}

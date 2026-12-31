@@ -1,0 +1,137 @@
+{{- $version := include "nexusiam.appVersion" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexusiam.serverName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "server" "version" $version) | nindent 4 }}
+spec:
+{{- if not .Values.server.autoscaling.enabled }}
+  # Sessions are kept in Redis, so this Deployment scales horizontally. More than one
+  # replica requires secrets.masterKey, and config.storageType=local additionally
+  # requires a ReadWriteMany volume.
+  # Omitted while autoscaling.enabled: re-applying a fixed replica count on every
+  # `helm upgrade` would overwrite the autoscaler's decisions.
+  replicas: {{ .Values.server.replicas }}
+{{- end }}
+  revisionHistoryLimit: {{ .Values.server.revisionHistoryLimit }}
+  strategy:
+    {{- toYaml .Values.server.strategy | nindent 4 }}
+  selector:
+    matchLabels:
+      {{- include "nexusiam.selectorLabels" (dict "root" . "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "nexusiam.componentLabels" (dict "root" . "component" "server" "version" $version) | nindent 8 }}
+      annotations:
+        {{- if .Values.server.rollOnConfigChange }}
+        # envFrom is read once at container start, so without a checksum annotation a
+        # ConfigMap edit leaves running pods on the old values until they restart.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.commonPodAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.server.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "nexusiam.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
+      containers:
+        - name: server
+          # Numeric tag, never latest: with imagePullPolicy IfNotPresent a floating tag
+          # keeps hitting whatever the node cached first, so an upgrade appears to do
+          # nothing and you cannot tell which build is running.
+          image: {{ include "nexusiam.serverImage" . | quote }}
+          imagePullPolicy: {{ include "nexusiam.pullPolicy" (dict "root" . "image" .Values.image.server) }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.containerPort }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "nexusiam.configName" . }}
+            - secretRef:
+                name: {{ include "nexusiam.secretRefName" . }}
+            {{- with .Values.server.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.server.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.config.dataDir | quote }}
+            {{- with .Values.server.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          # 10-minute start budget: the schema scripts run before the port is bound,
+          # so /actuator/health is unreachable and the probe must wait.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            failureThreshold: {{ .Values.server.startupProbe.failureThreshold }}
+            periodSeconds: {{ .Values.server.startupProbe.periodSeconds }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.server.readinessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.server.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.server.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.server.readinessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.server.readinessProbe.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.server.livenessProbe.path | quote }}
+              port: http
+            initialDelaySeconds: {{ .Values.server.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.server.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.server.livenessProbe.timeoutSeconds }}
+            failureThreshold: {{ .Values.server.livenessProbe.failureThreshold }}
+          {{- if gt (int .Values.server.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              exec:
+                # Gives the ingress controller time to withdraw the endpoint; without
+                # this a rolling update returns 502 to in-flight requests.
+                command: ["sh", "-c", "sleep {{ int .Values.server.preStopSleepSeconds }}"]
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.server.containerSecurityContext | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.server.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "nexusiam.pvcName" . }}
+          {{- else }}
+          # No PVC: use this only with config.storageType=s3. With local storage an
+          # emptyDir loses uploaded objects and the generated KEK on every pod restart.
+          emptyDir: {}
+          {{- end }}
+        {{- with .Values.server.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

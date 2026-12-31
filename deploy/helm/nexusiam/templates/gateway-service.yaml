@@ -1,0 +1,24 @@
+{{- if .Values.gateway.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexusiam.gatewayName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+  {{- with .Values.gateway.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  # ClusterIP: the public entry point is the Ingress. Switch to LoadBalancer only when
+  # you deliberately replace deploy/k8s/50-ingress.yaml with a cloud LB, in which case
+  # TLS termination moves to that LB and config.sessionCookieSecure must stay accurate.
+  type: {{ .Values.gateway.service.type }}
+  selector:
+    {{- include "nexusiam.selectorLabels" (dict "root" . "component" "gateway") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.gateway.service.port }}
+      targetPort: http
+{{- end }}

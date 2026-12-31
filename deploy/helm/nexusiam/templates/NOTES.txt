@@ -1,0 +1,78 @@
+{{- $fullName := include "nexusiam.fullname" . -}}
+{{- $ns := include "nexusiam.namespace" . -}}
+{{- $scheme := "http" -}}
+{{- if .Values.ingress.tls.enabled }}{{ $scheme = "https" }}{{ end -}}
+{{- $host := .Values.ingress.host | default (include "nexusiam.baseHost" .) -}}
+{{- $url := .Values.config.baseUrl -}}
+NexusIAM {{ include "nexusiam.appVersion" . }} installed as {{ .Release.Name }} in namespace {{ $ns }}.
+
+Rendered workloads:
+  server     {{ include "nexusiam.serverName" . }}  replicas {{ if .Values.server.autoscaling.enabled }}{{ printf "%d-%d (autoscaled)" (int .Values.server.autoscaling.minReplicas) (int .Values.server.autoscaling.maxReplicas) }}{{ else }}{{ int .Values.server.replicas }}{{ end }}
+  console    {{ include "nexusiam.consoleName" . }}  {{ if .Values.console.enabled }}{{ int .Values.console.replicas }}{{ else }}disabled{{ end }}
+  gateway    {{ include "nexusiam.gatewayName" . }}  {{ if .Values.gateway.enabled }}{{ int .Values.gateway.replicas }}{{ else }}disabled{{ end }}
+  datastore  {{ if .Values.datastore.bundled }}bundled MySQL + Redis{{ else }}external{{ end }}
+  ingress    {{ if .Values.ingress.enabled }}{{ $host }}{{ else }}disabled{{ end }}
+  docs       {{ if .Values.docs.enabled }}{{ include "nexusiam.docsName" . }} (ClusterIP only){{ else }}disabled (docs.enabled=false){{ end }}
+
+1. Watch the rollout. The first start runs the schema scripts before port 8080 is
+   bound, so a fresh install can take several minutes:
+
+   kubectl -n {{ $ns }} rollout status deployment/{{ include "nexusiam.serverName" . }} --timeout=600s
+   kubectl -n {{ $ns }} rollout status deployment/{{ include "nexusiam.consoleName" . }}
+
+2. Sign in at
+{{- if .Values.ingress.enabled }}
+   {{ $scheme }}://{{ $host }}/
+{{- else }}
+   the address in config.baseUrl ({{ $url }}) -- the chart does not publish an entry
+   point while ingress.enabled is false, so reach it through your own front end or
+   `kubectl -n {{ $ns }} port-forward svc/{{ include "nexusiam.gatewayName" . }} 8080:{{ int .Values.gateway.service.port }}`
+{{- end }}
+   with {{ .Values.config.bootstrapAdminUsername }} / the value of
+   secrets.bootstrapAdminPassword.
+
+{{- $warnings := list -}}
+{{- if and (not .Values.secrets.masterKey) (not .Values.secrets.existingSecret) -}}
+{{- if or (gt (int .Values.server.replicas) 1) (and .Values.server.autoscaling.enabled (gt (int .Values.server.autoscaling.minReplicas) 1)) -}}
+{{- $warnings = append $warnings "secrets.masterKey is empty while more than one server replica is configured. Each pod generates its own KEK into the volume, so data encrypted by one replica cannot be decrypted by another: expect intermittent decryption failures. Generate a value (openssl rand -hex 32), store it where it is backed up, then `helm upgrade` with secrets.masterKey set." -}}
+{{- end -}}
+{{- end -}}
+{{- if and (not .Values.secrets.existingSecret) (eq (printf "%v" .Values.secrets.bootstrapAdminPassword) "Nexusiam@2026") -}}
+{{- $warnings = append $warnings "secrets.bootstrapAdminPassword is still the value published in this repository. Change it after the first login, or set a strong value before seeding." -}}
+{{- end -}}
+{{- if and (not .Values.secrets.existingSecret) (or (eq (printf "%v" .Values.secrets.datasourcePassword) "nexusiam") (eq (printf "%v" .Values.secrets.mysqlRootPassword) "nexusiam")) -}}
+{{- $warnings = append $warnings "The database passwords are the published defaults. Anyone who can reach MySQL can read and rewrite every identity record." -}}
+{{- end -}}
+{{- if and .Values.server.persistence.enabled .Values.datastore.bundled (eq .Values.config.storageType "local") -}}
+{{- if not .Values.server.persistence.storageClassName -}}
+{{- $warnings = append $warnings (printf "%s requires ReadWriteMany and names no storageClassName, so the cluster default StorageClass must provision RWX. If it cannot, the pods stay Pending: either set server.persistence.storageClassName to an RWX-capable class, or use config.storageType=s3 with server.persistence.enabled=false." (include "nexusiam.pvcName" .)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (not .Values.datastore.bundled) (not .Values.external.database.host) (not .Values.external.database.url) (not .Values.config.datasourceUrl) -}}
+{{- $warnings = append $warnings "datastore.bundled=false but no external database was given: SPRING_DATASOURCE_URL still points at the absent Service. Set external.database.url or external.database.host (plus secrets.datasourceUsername/Password), and create the schema first -- the JDBC URL does not auto-create it." -}}
+{{- end -}}
+{{- if and (not .Values.datastore.bundled) (not .Values.external.redis.host) (not .Values.config.redisHost) -}}
+{{- $warnings = append $warnings "datastore.bundled=false but external.redis.host is empty: the server will fail to reach Redis, where sessions and the OIDC authorization codes live." -}}
+{{- end -}}
+{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.denyIngress.enabled (not .Values.networkPolicy.allowGatewayIngress) .Values.ingress.enabled -}}
+{{- $warnings = append $warnings "These policies match deploy/k8s/00-namespace.yaml, which allows gateway->server and server->datastore but never allows the Ingress controller to reach the gateway pods. On a CNI that enforces NetworkPolicy, external traffic is dropped. Set networkPolicy.allowGatewayIngress to the controller's pod selector to open that hop." -}}
+{{- end -}}
+{{- if not .Values.namespace.create -}}
+{{- $warnings = append $warnings (printf "The chart did not create the namespace. Confirm %s carries pod-security.kubernetes.io/enforce=restricted, otherwise the runAsNonRoot and capability settings are not enforced." $ns) -}}
+{{- end -}}
+{{- if $warnings }}
+
+Read this before pointing users at it:
+{{- range $i, $w := $warnings }}
+
+  [{{ add $i 1 }}] {{ $w | wrap 70 | replace "\n" "\n      " }}
+{{- end }}
+{{- end }}
+
+Useful commands:
+  helm -n {{ $ns }} status {{ .Release.Name }}
+  kubectl -n {{ $ns }} get pods,svc,pvc,ingress -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl -n {{ $ns }} logs deploy/{{ include "nexusiam.serverName" . }}
+
+Chart documentation and every knob: deploy/helm/nexusiam/README.md, and the raw
+manifests this chart mirrors live in deploy/k8s/.

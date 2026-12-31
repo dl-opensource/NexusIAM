@@ -1,0 +1,770 @@
+# NexusIAM Helm chart values.
+#
+# Everything here mirrors deploy/k8s/*.yaml, which remains the source of truth for
+# behaviour. Defaults reproduce `kubectl apply -f deploy/k8s/` for a release named
+# `nexusiam` installed into namespace `nexusiam`.
+#
+# Values that must be a string are quoted; empty strings mean "render the key with
+# an empty value" (the application treats empty as "not set" for most knobs), not
+# "omit the key".
+
+# ------------------------------------------------------------------ Naming
+# Overrides app.kubernetes.io/name and the object-name prefix.
+nameOverride: ""
+# Replaces the generated releasefullname. Resource names are
+# <fullname>-server / -console / -gateway / -mysql / -redis / -secret / -config.
+# The gateway nginx upstreams are rendered from the same names, so renaming stays
+# internally consistent. What breaks is data: a new fullname means a new (empty) PVC
+# and a new MySQL volume claim template, so an existing release must be migrated by hand.
+fullnameOverride: ""
+
+namespace:
+  # Namespace to render into. Empty means use the release namespace (-n / --namespace).
+  # Leave empty unless you need the objects in a namespace other than the release one.
+  name: ""
+  # The chart can create the namespace object. Kept off by default because
+  # `helm uninstall` would then delete the namespace together with anything
+  # unrelated that other teams put in it.
+  # When false, pre-create it and add pod-security.kubernetes.io/enforce=restricted plus
+  # the matching warn label: those live on the namespace and are what make the
+  # runAsNonRoot/capability settings in these workloads actually enforced.
+  create: false
+
+# ------------------------------------------------------------------ Images
+image:
+  # Registry prefix for every image, e.g. "harbor.internal/mirror" for air-gapped
+  # clusters. Empty means the upstream namespace in each repository below.
+  # A prefixed image becomes <registry>/<repository>:<tag>.
+  registry: ""
+  # Default for every image; image.<name>.pullPolicy overrides it.
+  # IfNotPresent is what deploy/k8s uses and requires numeric tags (never latest):
+  # with IfNotPresent, `latest` pins a node to whatever it cached first.
+  pullPolicy: IfNotPresent
+  # Global tag for the three NexusIAM images (server, console, docs). Empty means
+  # Chart.yaml appVersion. This value also drives app.kubernetes.io/version.
+  tag: ""
+
+  server:
+    repository: devloom0/nexusiam-server
+    tag: ""
+    pullPolicy: ""
+  console:
+    repository: devloom0/nexusiam-console
+    tag: ""
+    pullPolicy: ""
+  docs:
+    repository: devloom0/nexusiam-docs
+    tag: ""
+    pullPolicy: ""
+  gateway:
+    repository: nginx
+    # Pinned, matching deploy/k8s. The gateway has no NexusIAM-specific build.
+    tag: "1.27-alpine"
+    pullPolicy: ""
+  mysql:
+    repository: mysql
+    tag: "8.4"
+    pullPolicy: ""
+  redis:
+    repository: redis
+    tag: "7.4"
+    pullPolicy: ""
+
+# Secret names (not the secret itself) used to pull the images above.
+# Required when image.registry points at a private registry that needs auth;
+# without it Pods sit in ImagePullBackOff.
+imagePullSecrets: []
+
+# Applied to every pod template. Use for annotations your cluster needs
+# (e.g. a kubectl.kubernetes.io/default-container hint); the server's
+# prometheus.io/* annotations are under server.podAnnotations.
+commonPodAnnotations: {}
+
+# Single source for the TZ environment value (server ConfigMap, console, gateway,
+# bundled MySQL). The bundled MySQL also sets --default-time-zone, so changing only
+# this value makes the server and the database disagree on stored timestamps.
+timezone: "Asia/Shanghai"
+
+# ------------------------------------------------------------------ Non-sensitive config
+# Rendered into the ConfigMap that the server injects with envFrom. Adding a key
+# under `extra` needs no template change.
+config:
+  springProfilesActive: "prod"
+
+  # Public root address. It decides the OIDC issuer, the SAML EntityID and every
+  # protocol callback URL, and it must equal what the browser actually types.
+  # Mismatch shows up as tokens that fail validation and redirects that never land.
+  # Must include the scheme (https://...); a bare hostname produces an invalid origin.
+  baseUrl: "https://iam.example.com"
+  # Empty derives it from baseUrl. Set only when the issuer must differ from the
+  # address users reach; OIDC clients compare the two literally.
+  issuer: ""
+  # Extra suffixes for host-name tenant resolution, comma separated.
+  # baseUrl's host and its parent domain are allowed implicitly; anything not listed
+  # resolves to no tenant, which is what stops an arbitrary domain pointing at this
+  # service from matching a tenant on its first label.
+  tenantDomainSuffixes: ""
+
+  # Console links embedded in e-mails, SMS and webhooks.
+  # Empty derives them from baseUrl. Leaving the application default in place
+  # (http://localhost:5173) sends every notification link to a development machine.
+  frontendLoginUrl: ""
+  frontendConsoleUrl: ""
+  # Empty derives the scheme://host of baseUrl. Browsers reject the login page's
+  # cross-origin calls when this does not match the address in the URL bar.
+  corsAllowedOrigins: ""
+  # WebAuthn relying-party domain: must be a real domain, and must be the site the
+  # passkey was registered on. Setting it to a tenant sub-domain invalidates passkeys
+  # registered on the others. localhost is for local trials only.
+  webauthnRpId: ""
+  # The Ingress terminates TLS, so this must stay true: false sends the session
+  # cookie in cleartext over the public internet. When you switch baseUrl back to
+  # http:// for an internal check, set this to false too, otherwise the browser
+  # stops sending the Secure cookie and the login session never survives a reload.
+  sessionCookieSecure: "true"
+  # Cookie-name prefix; the emitted cookie is {prefix}_T{tenantId}. The application
+  # default equals this value. Change it only to force a full re-login when you turn
+  # on sessionCookieDomain; otherwise old and new cookies of the same name coexist in
+  # the browser and which one is read is browser-dependent.
+  sessionCookieName: "NEXUSIAM_SESSION"
+  # Cookie Domain. Bare hostname, no leading dot: set "iam.example.com".
+  # Empty means host-only, so a session started on the main domain requires a fresh
+  # login on each tenant sub-domain. Sharing requires SESSION_COOKIE_SECURE=true.
+  # A leading dot is normalised away by the platform, so it does not break login,
+  # but a bare hostname matches Spring Session's own validation and removes one
+  # mental step. A malformed value makes Spring Session throw
+  # "IllegalArgumentException: An invalid domain" and every login answers 500.
+  # values.schema.json rejects a leading dot outright, because deploy/k8s comments on
+  # this exact point contradict each other and a bare hostname is safe either way.
+  sessionCookieDomain: ""
+  # /v3/api-docs and /swagger-ui are anonymous in SecurityConfig, so enabling them in
+  # production publishes the whole API surface.
+  openapiEnabled: "false"
+
+  # Local object storage, application logs and the KEK file live here. The server
+  # container mounts the data volume at exactly this path, so this is the single knob
+  # for both.
+  dataDir: "/var/lib/nexusiam"
+  # SM4 (Chinese national cipher) or AES.
+  cryptoAlg: "SM4"
+  # Audit hash chain: SM3 or SHA-256. Changing it after records exist leaves the
+  # chain unverifiable from that point on.
+  auditHashAlg: "SM3"
+  # Password hashing: bcrypt, argon2 or sm3-pbkdf2. Existing hashes keep their own
+  # marker, so switching only affects newly set passwords.
+  passwordAlgorithm: "bcrypt"
+
+  # local writes under dataDir (the PVC) — with more than one replica that volume
+  # must be ReadWriteMany. s3 offloads to any S3-compatible store and then the PVC
+  # is unnecessary.
+  storageType: "local"
+  s3Endpoint: ""
+  s3Region: "us-east-1"
+  s3Bucket: "nexusiam"
+  # MinIO needs "true"; Aliyun OSS, Tencent COS and AWS S3 need "false"
+  # (virtual-host addressing). Wrong value means every request goes to a host that
+  # does not resolve, or to a path the provider answers with SecondLevelDomainForbidden.
+  s3PathStyleAccess: "true"
+
+  # Database and cache coordinates. See `datastore` and `external` below: with the
+  # bundled datastore these point at the in-release Services; with datastore.bundled=false
+  # fill in `external` instead, otherwise the server crash-loops on connection refusal.
+  # The JDBC URL deliberately omits createDatabaseIfNotExist: managed databases rarely
+  # grant CREATE DATABASE, so create the schema yourself first.
+  datasourceUrl: ""
+  redisHost: ""
+  redisPort: "6379"
+  redisDatabase: "0"
+
+  # Empty MAIL_HOST disables the mail channel: e-mail OTP, magic-link login,
+  # password reset, approval and alert mail all stop working.
+  mailHost: ""
+  mailPort: "465"
+  mailSsl: "true"
+
+  # Outbound SSRF guard for upstream identity providers. false means upstream
+  # endpoints must be HTTPS and must not resolve to a private address. Set true only
+  # for an IdP inside the cluster or the private network; loopback and link-local
+  # addresses (including the cloud metadata endpoint 169.254.169.254) stay refused.
+  federationAllowPrivateEndpoints: "false"
+  # Hosts allowed as post-login redirect targets, comma separated. In-site relative
+  # paths and the current request Host are always allowed. Empty blocks every
+  # off-site return URL, which is the safe default.
+  federationAllowedRedirectHosts: ""
+  federationConnectTimeoutMs: "5000"
+  federationReadTimeoutMs: "10000"
+  federationStateTtl: "600"
+  federationLinkTokenTtl: "600"
+
+  # SCIM server side. false only relaxes the permission check to "authenticated
+  # machine credential"; keep it true outside an internal PoC.
+  scimEnforcePermissions: "true"
+  scimMaxResults: "200"
+
+  # SCIM outbound provisioning (this platform pushing accounts out). Target systems
+  # come from each application's provisioning_config; these knobs set pace and retry.
+  provisioningMaxAttempts: "5"
+  provisioningBackoffSeconds: "30"
+  provisioningBatchSize: "50"
+  provisioningClaimLeaseSeconds: "180"
+  provisioningMaxUsersPerSync: "5000"
+  provisioningConnectTimeoutMs: "5000"
+  provisioningRetryScanMs: "15000"
+  provisioningRetryInitialDelayMs: "30000"
+
+  # Reverse push of identity changes back to sources (LDAP / database / DingTalk).
+  # Shares OutboundRetryPolicy with provisioning. There is no global switch: each
+  # source decides through its own reverse_push_enabled.
+  syncPushRetryMaxAttempts: "5"
+  syncPushRetryBackoffSeconds: "30"
+  syncPushRetryBatchSize: "50"
+  syncPushRetryClaimLeaseSeconds: "180"
+  syncPushRetryScanMs: "15000"
+  syncPushRetryInitialDelayMs: "30000"
+
+  # Bootstrap is idempotent: it only writes rows that do not exist yet, so changing
+  # these later does not overwrite initialised data. Do NOT set this to false to
+  # "harden" an install — that also skips the permission catalogue, built-in roles,
+  # signing keys and the registered client, and the console cannot be logged into
+  # on a fresh database. Rotate the credentials in `secrets` instead.
+  bootstrapEnabled: "true"
+  bootstrapTenantCode: "default"
+  bootstrapTenantName: "NexusIAM 默认租户"
+  bootstrapAdminUsername: "admin"
+  bootstrapAdminEmail: "admin@nexusiam.local"
+  # The console OIDC client is a public client (client_authentication_method=NONE
+  # with mandatory PKCE): it has no secret, so there is no console-client-secret key.
+  bootstrapConsoleClientId: "nexusiam-console"
+
+  javaOpts: "-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"
+
+  # Any additional ConfigMap key, verbatim. This is where knobs the chart does not
+  # model go — session timeout, MFA pending-token TTL, audit retention, log levels —
+  # via Spring Boot's native SPRING_APPLICATION_JSON, which outranks application.yml:
+  #   extra:
+  #     SPRING_APPLICATION_JSON: '{"server.servlet.session.timeout":"30m","logging.level.com.nexusiam":"INFO"}'
+  extra: {}
+
+# ------------------------------------------------------------------ Sensitive config
+# Keys land in a plain Secret whose default values are published in this repository.
+# For production prefer an external manager: point `existingSecret` at a Secret you
+# created (SealedSecret, ExternalSecrets, Vault agent) and this template is skipped.
+# The referenced Secret must provide the same keys; a missing one is not an error,
+# the container simply does not get that variable.
+secrets:
+  # false skips the Secret template. Requires existingSecret: the server reads its
+  # database password and the KEK through envFrom, so with neither present the pods
+  # fail to start, and the chart refuses to render that combination.
+  create: true
+  # Name of a pre-existing Secret to consume instead. Its keys must match the names
+  # below (datasourceUsername -> SPRING_DATASOURCE_USERNAME, and so on).
+  existingSecret: ""
+
+  datasourceUsername: "root"
+  # Public default from deploy/k8s. Replace it on any reachable cluster:
+  # it is the password of the account that owns the whole identity store.
+  datasourcePassword: "nexusiam"
+  # Root password of the bundled MySQL. Ignored when datastore.bundled=false;
+  # the key is still rendered, which is harmless but misleading.
+  mysqlRootPassword: "nexusiam"
+  redisPassword: ""
+
+  # Data-at-rest KEK. Deliberately NOT generated by the chart: a chart-side random
+  # value changes on every `helm upgrade`, which would make existing ciphertext
+  # unreadable. Leave empty and each Pod generates its own KEK into the volume, so
+  # with server.replicas > 1 (or HPA) data encrypted by replica A cannot be
+  # decrypted by replica B — intermittent decryption failures.
+  # Generate it out of band and keep it in a backup-able secret store:
+  #   openssl rand -hex 32
+  # Losing this value makes the protected columns unrecoverable.
+  masterKey: ""
+
+  # Public default; the console accepts it on a fresh install, so change it after the
+  # first login (or set a strong value before installing — it only applies while the
+  # admin account is still being seeded).
+  bootstrapAdminPassword: "Nexusiam@2026"
+
+  mailUsername: ""
+  mailPassword: ""
+  s3AccessKey: ""
+  s3SecretKey: ""
+
+# ------------------------------------------------------------------ Datastore
+datastore:
+  # true  = deploy the MySQL StatefulSet and Redis Deployment from this chart
+  #         (what deploy/k8s/20-datastore.yaml does).
+  # false = use managed instances; then fill in `external`. This is the Kubernetes
+  #         equivalent of `docker compose -f docker-compose-external-db.yml`.
+  bundled: true
+
+external:
+  database:
+    # Full JDBC URL wins over host/port/name when set, and is written verbatim.
+    # Leave it empty to assemble one from the fields below plus `mysql.auth.database`.
+    url: ""
+    host: ""
+    port: "3306"
+    # Query string appended when assembling the URL. Keep the parameters: without
+    # rewriteBatchedStatements the batch writes degrade to one statement per row.
+    params: "useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
+  redis:
+    host: ""
+    port: "6379"
+    database: "0"
+
+# ------------------------------------------------------------------ Bundled MySQL
+# Rendered only when datastore.bundled is true.
+mysql:
+  auth:
+    # Schema the server connects to. The bundled image creates it on first start;
+    # an external database must be created by hand (no createDatabaseIfNotExist in
+    # the JDBC URL).
+    database: nexusiam
+  replicas: 1
+  # The Service is headless (clusterIP: None), as in deploy/k8s/20-datastore.yaml.
+  # Replicas above 1 need replication set up out-of-band: the StatefulSet gives each
+  # pod its own volume and MySQL does not sync them.
+  service:
+    port: 3306
+  # Startup parameters. lower_case_table_names must stay 0: it is fixed when the data
+  # directory is initialised, and changing it later makes the container refuse to
+  # start with an existing volume. buffer pool should stay below the memory limit or
+  # InnoDB gets OOM-killed.
+  args:
+    - --character-set-server=utf8mb4
+    - --collation-server=utf8mb4_general_ci
+    - --innodb-buffer-pool-size=512M
+    - --max-connections=500
+    - --lower-case-table-names=0
+    - --default-time-zone=+08:00
+  persistence:
+    size: 20Gi
+    accessModes: ["ReadWriteOnce"]
+    # null/"" uses the default StorageClass, which is fine here: single-writer volume.
+    storageClassName: null
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop: ["ALL"]
+  # Both probes read MYSQL_ROOT_PASSWORD from the Secret, so rotating the password
+  # without updating the Secret leaves the pod NotReady.
+  readinessProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 10
+    timeoutSeconds: 5
+  livenessProbe:
+    initialDelaySeconds: 60
+    periodSeconds: 20
+    timeoutSeconds: 5
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ------------------------------------------------------------------ Bundled Redis
+redis:
+  replicas: 1
+  service:
+    port: 6379
+  # appendonly stays off and the volume is an emptyDir: Redis here is a session and
+  # cache store, rebuildable from MySQL. Turning appendonly on without a persistent
+  # volume gives the false impression of durability.
+  args:
+    - redis-server
+    - --appendonly
+    - "no"
+    - --maxmemory
+    - 512mb
+    - --maxmemory-policy
+    - allkeys-lru
+  # allkeys-lru evicts the oldest keys once maxmemory is hit. If maxmemory is raised,
+  # raise the memory limit with it or the container is OOM-killed instead of evicting.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 1000
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop: ["ALL"]
+  readinessProbe:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  livenessProbe:
+    initialDelaySeconds: 20
+    periodSeconds: 20
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ------------------------------------------------------------------ Server (authorization server)
+server:
+  # Sessions live in Redis, so replicas are safe to raise — but more than one replica
+  # requires secrets.masterKey to be set, and a shared ReadWriteMany volume when
+  # config.storageType is local.
+  replicas: 2
+  revisionHistoryLimit: 5
+  # Adds a checksum of the ConfigMap to the pod template, so `helm upgrade` after a
+  # config change actually restarts the pods. Turn it off only if you restart the
+  # server yourself: envFrom is read at container start, so without it edited values
+  # apply at the next unrelated restart instead.
+  rollOnConfigChange: true
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  # Port the container listens on; also the Service targetPort.
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    port: 8080
+    annotations: {}
+  # HPA. While enabled, `server.replicas` is omitted from the Deployment: re-applying
+  # it on every upgrade would snap the fleet back to that number and discard the
+  # autoscaler's decisions. deploy/k8s/30-server.yaml keeps both, which is a known
+  # wart there.
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    behavior: {}
+  pdb:
+    enabled: true
+    minAvailable: 1
+  # Kept from deploy/k8s/30-server.yaml: the JVM needs headroom above the ~75% heap
+  # that config.javaOpts computes from the limit.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop: ["ALL"]
+  # 10-minute start budget. The schema scripts (spring.sql.init, 89 CREATE TABLE IF
+  # NOT EXISTS) run BEFORE the port is bound, and /actuator/health is unreachable
+  # during that window, so the probe has to wait it out. Lowering failureThreshold
+  # below the time your database needs to seed causes restart loops on fresh installs.
+  startupProbe:
+    failureThreshold: 120
+    periodSeconds: 5
+  readinessProbe:
+    path: /actuator/health/readiness
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  livenessProbe:
+    path: /actuator/health/liveness
+    initialDelaySeconds: 30
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Grace window for in-flight requests, minus the preStop delay.
+  terminationGracePeriodSeconds: 45
+  # Set to 0 to drop the preStop hook. Without a delay the endpoint is removed only
+  # after the pod stops accepting, which produces 502s during a rolling update.
+  preStopSleepSeconds: 10
+  podAnnotations:
+    # Left false on purpose. /actuator/prometheus exists (micrometer-registry-prometheus
+    # is packaged) but sits behind ApiAccessRules' "machine credential required"
+    # rule, which a pod annotation cannot express, so an annotation scrape fails
+    # permanently and floods scrape errors. To collect metrics: put the API key in a
+    # Secret, scrape with a ServiceMonitor (or a dedicated job) that sends the
+    # Authorization header, and reach the pod directly on 8080 — the gateway returns
+    # 404 for /actuator/. Setting this true alongside a ServiceMonitor double-scrapes.
+    prometheus.io/scrape: "false"
+    prometheus.io/port: "8080"
+    prometheus.io/path: /actuator/prometheus
+  # Local object storage: accessModes must include ReadWriteMany for replicas > 1 with
+  # config.storageType=local; a single-replica install can use ReadWriteOnce.
+  # No storageClassName by default, so the cluster's default StorageClass is used —
+  # if it does not provision RWX the pod stays Pending forever. Either point
+  # storageClassName at an RWX-capable class (NFS, CephFS, gp3 with AccessAll on EKS)
+  # or switch config.storageType to s3 and set persistence.enabled=false.
+  persistence:
+    enabled: true
+    size: 10Gi
+    accessModes: ["ReadWriteMany"]
+    # null/"" omits the field and lets the default StorageClass serve the claim.
+    # "-" is not supported here; it is only meaningful as an explicit class name.
+    storageClassName: null
+    # Set when the default class cannot do RWX but a specific PVC was prepared for
+    # this release.
+    claimName: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  # Extra environment: list of {name, value} or {name, valueFrom}.
+  extraEnv: []
+  # Extra envFrom entries, e.g. an additional ConfigMap with site-specific knobs.
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+
+# ------------------------------------------------------------------ Console (React SPA)
+console:
+  enabled: true
+  replicas: 2
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    # Service port 80 -> container 8080, which is what the gateway upstream expects.
+    port: 80
+    annotations: {}
+  pdb:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  readinessProbe:
+    path: /
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  livenessProbe:
+    path: /
+    initialDelaySeconds: 15
+    periodSeconds: 20
+  # The image's nginx needs writable /tmp, /var/run and /var/cache/nginx because the
+  # root filesystem is read-only. Only change these paths together with the image.
+  tmpDir: /tmp
+  runDir: /var/run
+  cacheDir: /var/cache/nginx
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+  extraVolumes: []
+  extraVolumeMounts: []
+
+# ------------------------------------------------------------------ Gateway (nginx)
+gateway:
+  enabled: true
+  replicas: 2
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: false
+    capabilities:
+      drop: ["ALL"]
+  # Probes /api/v1/auth/ping through the gateway itself, so a readiness failure here
+  # usually means the server Service is unreachable, not that nginx is down.
+  readinessProbe:
+    path: /api/v1/auth/ping
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  config:
+    # Supply your own ConfigMap instead of the bundled nginx routing. The chart's
+    # ingress backend and readiness probe still assume the same route set, so a
+    # replacement must keep proxy-common.inc, default.conf, the two upstreams
+    # (nexusiam_server, nexusiam_console) and the listen port below.
+    existingConfigMap: ""
+    # client_max_body_size in default.conf and the ingress proxy-body-size share this.
+    clientMaxBodySize: "25m"
+    # nginx `map` for the authoritative issuer host. The gateway forwards Host
+    # verbatim; without this redirect, /.well-known/openid-configuration on a tenant
+    # domain would return the main domain's metadata, and strict clients
+    # (ClientRegistrations.fromIssuerLocation) refuse to start. localhost and
+    # 127.0.0.1 stay exempt so a local trial is not bounced to production.
+    # The ingress host (or the host of config.baseUrl when there is no ingress) is
+    # always authoritative; add further tenant roots here.
+    issuerRedirectHosts: []
+    # Empty builds it as https://<first authoritative host>.
+    issuerRedirectTarget: ""
+    # Extra free-form keys merged into the ConfigMap (values win).
+    extra: {}
+
+# ------------------------------------------------------------------ Docs site (optional)
+# The raw manifests do not deploy the documentation site, so this is off by default
+# and matches `docker compose --profile docs`. The container is the same non-root
+# nginx shape as the console (docs-site/Dockerfile listens on 8080).
+docs:
+  enabled: false
+  replicas: 1
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  readinessProbe:
+    path: /
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  livenessProbe:
+    path: /
+    initialDelaySeconds: 15
+    periodSeconds: 20
+  tmpDir: /tmp
+  runDir: /var/run
+  cacheDir: /var/cache/nginx
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ------------------------------------------------------------------ Ingress
+ingress:
+  enabled: true
+  className: nginx
+  # Primary host. It must match the host in config.baseUrl: the platform derives the
+  # issuer from baseUrl, and OIDC discovery compares it with the URL used to fetch
+  # the metadata document.
+  host: "iam.example.com"
+  # Wildcard tenant entry point: *.<host> goes to the same backend and
+  # TenantResolveFilter reads the tenant from Host. Disable if you do not run
+  # per-tenant sub-domains — a wildcard certificate is then unnecessary.
+  wildcard:
+    enabled: true
+  # Additional hosts: each one becomes a rule and joins the tls hosts of the block
+  # above, so one certificate must cover them.
+  extraHosts: []
+  tls:
+    enabled: true
+    # Secret the TLS hosts are stored in. With clusterIssuer set, cert-manager
+    # creates it; without, you must create it yourself or the ingress serves the
+    # controller's default certificate.
+    secretName: nexusiam-tls
+    # Empty omits the annotation, for clusters without cert-manager.
+    clusterIssuer: letsencrypt-prod
+  annotations:
+    # nginx.ingress.kubernetes.io/proxy-body-size is always written from
+    # gateway.config.clientMaxBodySize so nginx and the ingress controller agree;
+    # setting it here has no effect. A smaller value here than in nginx makes the
+    # controller reject uploads that the gateway would have accepted.
+    # Add your controller's own keys here (traefik, haproxy, cloud LBs) or replace the
+    # defaults.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # Required for the wildcard tenant rule to be treated as a pattern.
+    nginx.ingress.kubernetes.io/use-regex: "true"
+  # Whole extra `tls:` entries for certificates that the block above does not cover,
+  # e.g. [{ hosts: [other.example.com], secretName: other-tls }]
+  extraTls: []
+
+# ------------------------------------------------------------------ Network policies
+# Reproduced from deploy/k8s/00-namespace.yaml. Requires a CNI that enforces
+# NetworkPolicy (Calico, Cilium, ...); on clusters where the plugin is permissive
+# these objects have no effect.
+networkPolicy:
+  enabled: true
+  # default-deny-ingress: applies to every pod in the namespace that is not covered
+  # by an allow policy below.
+  denyIngress:
+    enabled: true
+  # allow-server-ingress: gateway and console pods may reach the server on its port.
+  allowServerIngress:
+    enabled: true
+  # allow-datastore-ingress: server pods may reach tier=datastore pods.
+  allowDatastoreIngress:
+    enabled: true
+  # The three policies above mirror the manifests exactly, which means traffic from
+  # an Ingress controller to the gateway pods is NOT allowed and gets dropped
+  # (see README "Inherited issues"). Set this to a list of pod selectors to open it,
+  # e.g. for ingress-nginx in another namespace:
+  #   allowGatewayIngress:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: ingress-nginx
+  #       podSelector:
+  #         matchLabels:
+  #           app.kubernetes.io/component: ingress-controller
+  allowGatewayIngress: []
