@@ -28,7 +28,10 @@
 ```bash
 cd server
 docker compose -f ../deploy/docker-compose-infra.yml up -d
-mvn spring-boot:run
+# 必须显式给数据库账号：application.yml 的 MYSQL_USER / MYSQL_PASSWORD 没有默认值，
+# 缺失即报 Could not resolve placeholder 'MYSQL_PASSWORD'。infra 栈只创建 root 账号，
+# 口令取 MYSQL_ROOT_PASSWORD（默认 nexusiam），不建独立应用账号。
+MYSQL_USER=root MYSQL_PASSWORD=nexusiam mvn spring-boot:run
 ```
 
 ```bash
@@ -36,6 +39,8 @@ mvn test                                    # 全量单元测试
 mvn -Dtest=ClassName test                   # 单个类
 mvn -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
 ```
+
+工具链版本与测试选择上的坑（corepack 与 pnpm、Surefire 的分隔符）见[故障排查](../deploy/troubleshooting.md)的「开发环境」一节。
 
 ## SDK
 
@@ -108,9 +113,15 @@ cd ../docs-site && corepack pnpm build
 确认匿名可拉、开一条 GitHub Release。
 
 ```bash
-git tag -a v1.0.2 -m "NexusIAM 1.0.2"
-git push origin v1.0.1
+# 版本号取当前已发布标签的下一版（v1.0.3 已发布，故示例为 v1.0.4）。
+# 建标签与推送必须写同一个版本：推成已存在的旧标签时，git 返回 Everything up-to-date，
+# 不产生标签 push 事件，release 工作流不会运行，新版本静默漏发且没有任何报错。
+git tag -a v1.0.4 -m "NexusIAM 1.0.4"
+git push github v1.0.4
 ```
+
+标签须推送到托管该工作流的仓库（本仓库的 remote 名为 `github`）。只推 `origin`（Codeup
+私有仓）不产生任何 workflow 事件，也不会开出 Release，等于没有发布。
 
 `release` 任务只在标签事件下运行。手动运行 workflow 是镜像重建通道（镜像被误删、
 推送中断），它不会创建 Release，也不代表一次新版本发布。

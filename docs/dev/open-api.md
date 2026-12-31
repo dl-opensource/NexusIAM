@@ -63,7 +63,7 @@ curl -s -X POST https://iam.example.com/oauth2/token \
 ## 文档
 
 - 控制台内置接口文档页，内容由后端注册表反射生成，不存在第二份手写来源。
-- 机器可读：`GET /open/v1/docs`、`/open/v1/operations`、`/open/v1/permissions`。
+- 机器可读目录在控制台链路上：`GET /api/v1/open-apis/docs`、`GET /api/v1/open-apis/operations`、`GET /api/v1/open-apis/permissions`，按会话身份与 `openapi:read` 授权。`/open/v1` 本身只有令牌自检 `GET /open/v1/me/grants` 与按目录转发的操作入口，不提供文档端点——两条链路的凭据约定不同，把目录挂在 `/open/v1` 下会让应用令牌读到平台接口清单。
 - 服务启用文档端点时另有 OpenAPI 描述，生产 profile 默认关闭。
 
 ## 限流

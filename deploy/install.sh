@@ -400,7 +400,7 @@ self_check() {
   if [ -n "$issuer" ] && [ "${issuer%/}" = "${BASE_URL}" ]; then
     check_line "发现文档 issuer 一致" 0 "$issuer"
   else
-    check_line "发现文档 issuer 一致" 1 "期望 ${BASE_URL}，实际 ${issuer:-未取到}；检查前置层是否转发 Host 与 X-Forwarded-Proto"
+    check_line "发现文档 issuer 一致" 1 "期望 ${BASE_URL}，实际 ${issuer:-未取到}；issuer 取自 nexusiam.issuer 并回落 nexusiam.base-url，与代理头无关，核对 .env 这两项即可"
   fi
 
   keys="$(curl -s -m 10 "${BASE_URL}/oauth2/jwks" 2>/dev/null | grep -c '"kid"' || true)"

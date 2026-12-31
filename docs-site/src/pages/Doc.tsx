@@ -17,6 +17,9 @@ import { routeHref } from '../router';
 import type { RenderedDoc } from '../markdown';
 import { ArrowLeft, ArrowRight, External } from '../components/Icons';
 
+/** 复制成功态的停留时长：够看清一次确认，又不至于挡住下一次操作。 */
+const COPY_HOLD = 1600;
+
 export function Doc({
   page,
   rendered,
@@ -89,12 +92,16 @@ export function Doc({
       ?.writeText(code)
       .then(() => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1600);
+        window.setTimeout(() => setCopied(false), COPY_HOLD);
+        // 正文是字符串注入的，拿不到 React 节点，成功态只能就地写在按钮上：
+        // data-copied 驱动着色与弹跳，文案同步改，两者一起回到初态。
         const label = trigger.querySelector('span');
+        trigger.dataset.copied = 'true';
         if (label) label.textContent = '已复制';
         window.setTimeout(() => {
           if (label) label.textContent = '复制';
-        }, 1600);
+          delete trigger.dataset.copied;
+        }, COPY_HOLD);
       })
       .catch(() => undefined);
   };
@@ -146,7 +153,7 @@ export function Doc({
           <a href={`${GITHUB_FILE_BASE}${page.file}`} target="_blank" rel="noopener noreferrer">
             在 GitHub 上编辑本页 <External size={12} />
           </a>
-          {copied ? <span>已复制到剪贴板</span> : null}
+          {copied ? <span className="copy-hint">已复制到剪贴板</span> : null}
         </div>
       </div>
     </>
@@ -156,7 +163,7 @@ export function Doc({
 export function NotFound({ path }: { path: string }) {
   return (
     <div className="article">
-      <h1 style={{ marginBottom: 8 }}>文档不存在</h1>
+      <h1 className="standalone-title">文档不存在</h1>
       <p className="prose">
         路由 <code>{path || '（空）'}</code> 没有对应的文档。从
         <a href="#/start/overview"> 产品概览 </a>

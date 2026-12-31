@@ -23,9 +23,9 @@ devloom0/nexusiam-docs:latest      # 仅启用 docs profile 时
 每次发布除 `latest` 外还会打上与 git 标签同名的数字标签，需要固定版本时直接替换标签即可：
 
 ```properties
-SERVER_IMAGE=devloom0/nexusiam-server:1.0.2
-CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.2
-DOCS_IMAGE=devloom0/nexusiam-docs:1.0.2
+SERVER_IMAGE=devloom0/nexusiam-server:1.0.3
+CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.3
+DOCS_IMAGE=devloom0/nexusiam-docs:1.0.3
 ```
 
 `latest` 的取值只在 `docker compose pull` 时重新解析。本地已有该标签时单跑 `up -d` 不会联网比对，升级看起来"没生效"正是这个原因。长期运行的实例建议固定数字标签，理由见[脚本部署](../deploy/install-script.md)的升级一节。
@@ -108,8 +108,10 @@ docker compose -f docker-compose.yml -f docker-compose-external-db.yml up -d
 # 终端 1：只起数据层
 docker compose -f docker-compose-infra.yml up -d
 
-# 终端 2：本地跑后端
-cd server && mvn spring-boot:run
+# 终端 2：本地跑后端。必须显式给数据库账号：application.yml 的
+# MYSQL_USER / MYSQL_PASSWORD 没有默认值，缺失即报 Could not resolve placeholder 'MYSQL_PASSWORD'；
+# infra 栈只创建 root 账号（口令取 MYSQL_ROOT_PASSWORD，默认 nexusiam），不会建独立应用账号。
+cd server && MYSQL_USER=root MYSQL_PASSWORD=nexusiam mvn spring-boot:run
 
 # 终端 3：本地跑前端，代理到后端
 cd console && corepack pnpm install && NEXUSIAM_BACKEND=http://127.0.0.1:8080 corepack pnpm dev

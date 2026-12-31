@@ -91,8 +91,9 @@ spec:
               mountPath: /var/lib/nexusiam
           # 10 分钟启动预算。建表脚本（spring.sql.init，89 条 CREATE TABLE IF NOT EXISTS）跑在
           # **端口绑定之前**，这段时间 /actuator/health 不可达，所以探针必须能等。
-          # 本仓已无运行期迁移：启动期不再有加列 / 回填 / 建索引，大表 uuid 回填那种几分钟的 DDL
-          # 已经不存在；这里的余量只是给慢环境兜底，不再是等 DDL 跑完的硬需求。
+          # 本仓没有版本化迁移框架，但启动期仍有加列：SchemaBootstrap 在端口绑定之后按 schema 文件
+          # 为存量库补 ALTER TABLE ... ADD COLUMN，只补列，不改类型、不删列、不动索引与数据，
+          # 失败只记 ERROR 并附手工 SQL，不阻断启动。该阶段 8080 已监听，不占用本预算。
           startupProbe:
             httpGet:
               path: /actuator/health

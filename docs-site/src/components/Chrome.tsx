@@ -79,7 +79,7 @@ export function Header({
       </a>
 
       <button
-        className="icon-btn"
+        className="icon-btn theme-toggle"
         type="button"
         aria-label={dark ? '切换到亮色' : '切换到暗色'}
         onClick={() => setDark(toggleMode() === 'dark')}

@@ -9,22 +9,39 @@ import { markSegments, search } from '../search';
 import { routeHref } from '../router';
 import { Close, SearchIcon } from './Icons';
 
+/** 卸载前留给退场的时间，与 styles.css 的 --dur-2 对应；改一处要同时改另一处。 */
+const CLOSE_MS = 220;
+
 export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
+  const [mounted, setMounted] = useState(open);
+  const [atOpen, setAtOpen] = useState(open);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const hits = useMemo(() => (query.trim() ? search(query) : []), [query]);
   const terms = useMemo(() => query.trim().toLowerCase().split(/\s+/).filter(Boolean), [query]);
 
+  // 进出场都要有起点：先挂载、下一帧再翻 data-open，transition 才有得跑；
+  // 关闭时反过来，等退场走完才卸载。
   useEffect(() => {
-    if (!open) return;
-    setQuery('');
-    setCursor(0);
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    if (open) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => setAtOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setAtOpen(false);
+    const timer = window.setTimeout(() => setMounted(false), CLOSE_MS);
     return () => window.clearTimeout(timer);
   }, [open]);
+
+  useEffect(() => {
+    if (!atOpen) return;
+    setQuery('');
+    setCursor(0);
+    inputRef.current?.focus();
+  }, [atOpen]);
 
   useEffect(() => setCursor(0), [query]);
 
@@ -55,10 +72,10 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     active?.scrollIntoView({ block: 'nearest' });
   }, [cursor, hits.length]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
-    <div className="overlay" onClick={onClose}>
+    <div className="overlay" data-open={atOpen} onClick={onClose}>
       <div className="dialog" onClick={(event) => event.stopPropagation()}>
         <div className="dialog-input-row">
           <SearchIcon size={17} />

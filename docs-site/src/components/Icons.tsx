@@ -187,6 +187,12 @@ export const Copy = (p: P) => (
   </Svg>
 );
 
+export const Check = (p: P) => (
+  <Svg {...p}>
+    <path d="M4.5 12.5 9.5 17.5 19.5 6.5" />
+  </Svg>
+);
+
 export const Book = (p: P) => (
   <Svg {...p}>
     <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5Z" />

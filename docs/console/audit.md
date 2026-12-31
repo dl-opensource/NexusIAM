@@ -10,7 +10,7 @@
 
 | 条件 | 说明 |
 | --- | --- |
-| `category` | 认证、授权、用户管理、策略、同步、会话、配置、非人类身份、Agent、加密、系统（多选） |
+| `category` | 全部 16 个分类：认证、授权、用户管理、组织管理、策略、身份同步、会话、OIDC 令牌、系统配置、品牌定制、消息模板、非人类身份、智能体、密钥与加密、合规、系统（多选） |
 | `eventType` | 具体事件编码（多选） |
 | `result` | `SUCCESS` / `FAILURE` / `DENIED`（多选） |
 | `minSeverity` | `DEBUG` / `INFO` / `WARN` / `ERROR` / `CRITICAL`，含以上 |

@@ -44,6 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/
 | `--build` | 关 | 检出源码本地构建，用于镜像尚未发布或拉取不通 |
 | `--force-env` | 关 | 覆盖已存在的 `.env` |
 | `--no-start` | 关 | 只准备文件与配置，不拉取不启动 |
+| `--check` | 关 | 不执行任何安装动作，只对已部署实例跑一遍自检后退出。校验网关可达、发现文档 issuer 一致、JWKS 有可用公钥、管理端点未从外部匿名可读、后端容器在跑；任一项不通过退出码为 1。地址取安装目录 `.env` 的 `NEXUSIAM_BASE_URL`，也可用 `--base-url` 指定 |
 
 ## 演示数据
 
@@ -225,7 +226,7 @@ server {
 }
 ```
 
-四个头都必须传：`Host` 用于租户域名解析与 issuer 推导；`X-Forwarded-Proto` 决定重定向协议；`X-Forwarded-For` / `X-Real-IP` 进入审计与风险信号；`X-Forwarded-Host` 在多域名共用上游时保留原始主机。
+四个头都必须传：`Host` 用于按域名解析租户；`X-Forwarded-Proto` 决定重定向协议与 `Secure` Cookie；`X-Forwarded-For` / `X-Real-IP` 进入审计与风险信号；`X-Forwarded-Host` 在多域名共用上游时保留原始主机。
 
 同时把 `.env` 的 `SESSION_COOKIE_SECURE` 置为 `true`。
 
@@ -261,7 +262,7 @@ bash install.sh --base-url https://iam.example.com --bind-public
 | 首次登录 | 浏览器打开 `<base-url>` | 用 `.bootstrap-admin-password` 的值登录，被要求改口令 |
 | 管理端点未外泄 | 从公网 `curl <base-url>/actuator/health` | 403 或 404，不是 200 |
 
-发现文档里的 issuer 与访问地址不一致时，先检查前置层是否传了 `Host` 与 `X-Forwarded-Proto`。
+发现文档里的 issuer 与访问地址不一致时，**不要查代理头**：issuer 取自 `nexusiam.issuer`，未配置时回落 `nexusiam.base-url`，与请求头无关。先核对 `.env` 里这两项是否等于用户浏览器地址栏的 origin。代理头影响的是租户按域名解析、重定向协议与 `Secure` Cookie，表现是登录回跳而非 issuer 不符。
 
 ## 升级
 
@@ -290,10 +291,10 @@ docker compose pull && docker compose up -d
 `latest` 没有回退点：滚动出问题时无从指回上一版，只能依赖备份。长期运行的实例建议把三个镜像标签固定在具体版本上，此后每次升级都显式带上版本号：
 
 ```bash
-bash install.sh --version 1.0.2 --base-url https://iam.example.com
+bash install.sh --version 1.0.3 --base-url https://iam.example.com
 ```
 
-`--version` 同时改两处：镜像标签变为 `:1.0.2`，部署文件也从 `v1.0.2` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
+`--version` 同时改两处：镜像标签变为 `:1.0.3`，部署文件也从 `v1.0.3` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
 
 升级前的核对项见[备份、升级与回滚](../deploy/backup-upgrade.md)。
 
@@ -318,6 +319,8 @@ docker compose down -v           # 停止并删除数据卷，不可恢复
 | 网关 5 分钟未就绪 | `docker logs nexusiam-server` 看播种是否失败。数据库权限不足或连接串错误最常见 |
 | 登录成功又回到登录页 | 前置层未传 `X-Forwarded-Proto`，或 `SESSION_COOKIE_SECURE` 与实际协议不符 |
 | 拉取镜像超时 | 用 `--registry` 指向可达的仓库前缀，或用 `--build` 本地构建 |
+
+改完 `.env` 却看不到效果时，先按[故障排查](troubleshooting.md)的「静默失败」一节确认变量是否被 compose 转发。
 
 ## 相关文档
 

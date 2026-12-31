@@ -52,7 +52,7 @@
 
 编码形如 `资源前缀:动作`。字符集允许字母、数字、冒号、点、下划线、中划线与 `*`，长度不超过 128。
 
-- 45 个模块前缀，动作缺省派生 `read` / `write` / `delete`，另有 23 个模块声明额外动作（如 `key:rotate`、`audit:verify`、`policy:publish`、`user:reset-password`、`agent:invoke`）。
+- 45 个模块前缀，动作缺省派生 `read` / `write` / `delete`，另有 24 个模块声明额外动作（共 40 个，如 `key:rotate`、`audit:verify`、`policy:publish`、`user:reset-password`、`agent:invoke`）。
 - 出厂共 **158** 个权限点，数量由测试钉死。
 - 租户可以自建权限点；内置项不可改不可删，被角色引用时删除请求会被拒绝。
 - 权限树按「模块 → 资源类型 → 权限点」三层组织。

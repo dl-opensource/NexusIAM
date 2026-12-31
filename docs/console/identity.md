@@ -41,7 +41,7 @@
 | `PENDING_ACTIVATION` | 已建号但未激活（自注册未核验、邀请未接受） | `ACTIVE` / `SUSPENDED` / `OFFBOARDED` |
 | `ACTIVE` | 正常 | `SUSPENDED` / `OFFBOARDED` / `LOCKED` |
 | `SUSPENDED` | 停用，登录被拒 | `ACTIVE` / `OFFBOARDED` |
-| `LOCKED` | 口令试错次数达到阈值后的自动锁定 | `ACTIVE` |
+| `LOCKED` | 口令试错次数达到阈值后的自动锁定 | `ACTIVE` / `SUSPENDED` |
 | `OFFBOARDED` | 离职，终态 | 无 |
 
 `LOCKED` 与 `SUSPENDED` 是不同语义：前者由试错计数触发并带 `locked_until`，达到时长后自动恢复；后者是管理动作，不会自行解除。通过「忘记密码」完成重置时只解除自动锁定，不解除管理员手工停用。

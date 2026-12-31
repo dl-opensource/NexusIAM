@@ -5,13 +5,15 @@
  * 所有数字与协议结论都来自代码核对，宁可少写也不写没有实现的能力；
  * 刻意不实现的功能（动态注册、JWT 直接签发后的吊销等）在协议面里明确标注。
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { docImage } from '../assets';
 import { SITE } from '../manifest';
+import { useReveal } from '../motion';
 import {
   ArrowRight,
   Bot,
   Chain,
+  Check,
   Copy,
   External,
   Gauge,
@@ -89,25 +91,29 @@ const PROTOCOLS = [
 ];
 
 export function Home() {
+  const root = useRef<HTMLDivElement>(null);
+  useReveal(root);
+
   return (
-    <div className="home">
+    <div className="home" ref={root}>
       <section className="hero">
         <div className="hero-inner">
-          <div>
-            <span className="hero-eyebrow">
+          {/* 入场节拍由 styles.css 的 nth-child 给出，这里只挂 .rise */}
+          <div className="hero-copy">
+            <span className="hero-eyebrow rise">
               <i />
               {SITE.licence} · 单进程多租户 · 自托管
             </span>
-            <h1>
+            <h1 className="rise">
               为应用、服务与智能体
               <br />
               提供<span className="grad">统一身份入口</span>
             </h1>
-            <p className="hero-sub">
+            <p className="hero-sub rise">
               NexusIAM 把登录、授权、目录、品牌与审计收在一处：向应用输出标准协议，向既有系统对接身份源，
               并把每一次决策记录成可以事后验证的链条。部署在自己的服务器上，功能不设付费边界。
             </p>
-            <div className="hero-actions">
+            <div className="hero-actions rise">
               <a className="btn btn-primary" href="#/start/quickstart">
                 开始使用 <ArrowRight size={16} />
               </a>
@@ -117,14 +123,14 @@ export function Home() {
             </div>
             <HeroCommand />
           </div>
-          <figure className="hero-figure">
+          <figure className="hero-figure rise">
             <img src={docImage('docs/img/console-dashboard.png')} alt="NexusIAM 控制台概览" width={1280} height={800} />
           </figure>
         </div>
       </section>
 
       <section className="home-section">
-        <div className="stat-row">
+        <div className="stat-row" data-reveal>
           {STATS.map((stat) => (
             <div className="stat" key={stat.label}>
               <b>{stat.value}</b>
@@ -133,17 +139,17 @@ export function Home() {
           ))}
         </div>
 
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div className="section-kicker">核心能力</div>
           <h2>一个可部署单元，覆盖身份的完整生命周期</h2>
           <p>协议接入、目录治理、策略决策、品牌呈现与审计取证属于同一套数据模型，不需要在多个系统之间同步身份。</p>
         </div>
 
-        <div className="feature-grid">
+        <div className="feature-grid reveal-row">
           {FEATURES.map((feature) => {
             const Icon = feature.icon;
             return (
-              <article className="feature-card" key={feature.title}>
+              <article className="feature-card" key={feature.title} data-reveal>
                 <span className="feature-icon">
                   <Icon size={19} />
                 </span>
@@ -161,7 +167,7 @@ export function Home() {
       </section>
 
       <section className="home-section">
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div className="section-kicker">界面</div>
           <h2>管理员实际看到的界面</h2>
           <p>
@@ -169,9 +175,9 @@ export function Home() {
             <a href="#/console/shell"> 控制台导览</a>。
           </p>
         </div>
-        <div className="shot-grid">
+        <div className="shot-grid reveal-row">
           {SHOTS.map((shot) => (
-            <figure className="shot" key={shot.title}>
+            <figure className="shot" key={shot.title} data-reveal>
               <img src={docImage(`docs/${shot.src}`)} alt={shot.title} width={960} height={600} loading="lazy" />
               <figcaption>
                 <b>{shot.title}</b>
@@ -183,12 +189,12 @@ export function Home() {
       </section>
 
       <section className="home-section">
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div className="section-kicker">接入面</div>
           <h2>协议与接入方式</h2>
           <p>「刻意不启用」表示该能力在当前威胁模型下被主动排除，不是尚未实现；判断依据见安全模型一节。</p>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" data-reveal>
           <table className="proto-table">
             <thead>
               <tr>
@@ -210,7 +216,7 @@ export function Home() {
             </tbody>
           </table>
         </div>
-        <p style={{ marginTop: 18 }}>
+        <p className="section-more">
           <a href="#/protocols/oidc">
             协议细节与端点清单 <ArrowRight size={14} />
           </a>
@@ -218,12 +224,12 @@ export function Home() {
       </section>
 
       <section className="home-section">
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div className="section-kicker">上手</div>
           <h2>从克隆到第一次登录</h2>
           <p>建表与基础数据在服务首次启动时自动完成，存量库按增量方式对齐，不需要手工执行 DDL。</p>
         </div>
-        <div className="feature-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+        <div className="feature-grid reveal-row">
           {[
             { icon: Server, title: '1. 准备依赖', body: 'JDK 21 与 Docker；MySQL 8.4 与 Redis 7.4 可由 compose 一并启动，也可指向已有实例。' },
             { icon: Gauge, title: '2. 启动', body: '复制 deploy/.env.example 为 deploy/.env，填写标记为必须修改的四项，然后 docker compose up -d --build。' },
@@ -231,7 +237,7 @@ export function Home() {
           ].map((step) => {
             const Icon = step.icon;
             return (
-              <article className="feature-card" key={step.title}>
+              <article className="feature-card" key={step.title} data-reveal>
                 <span className="feature-icon">
                   <Icon size={19} />
                 </span>
@@ -241,11 +247,11 @@ export function Home() {
             );
           })}
         </div>
-        <p style={{ marginTop: 22 }}>
+        <p className="section-more">
           <a href="#/deploy/compose">
             完整部署说明 <ArrowRight size={14} />
           </a>
-          <span style={{ color: 'var(--faint)' }}> · </span>
+          <span className="sep"> · </span>
           <a href="#/deploy/configuration">
             配置项参考 <ArrowRight size={14} />
           </a>
@@ -253,11 +259,11 @@ export function Home() {
       </section>
 
       <section className="home-section">
-        <div className="section-head">
+        <div className="section-head" data-reveal>
           <div className="section-kicker">开发者寄语</div>
           <h2>为什么把它完整开源</h2>
         </div>
-        <div className="note-box">
+        <div className="note-box" data-reveal>
           <p>
             身份层是所有系统的入口，也是最容易被拆成「基础版 + 企业版」的一层。我们把 NexusIAM 的全部能力放在
             Apache-2.0 下：协议、多租户、审计链、品牌化、目录同步与治理能力都在主仓库里，构建产物即完整功能。
@@ -267,7 +273,7 @@ export function Home() {
             我们只提一个要求：把它当作你在深夜被叫起来排查登录故障时，希望接手的那套系统来写——
             报错要说清原因，配置要有默认值，行为要能被审计证明。
           </p>
-          <p style={{ color: 'var(--muted)', fontSize: 14 }}>— NexusIAM 作者团队</p>
+          <p className="sig">— NexusIAM 作者团队</p>
         </div>
       </section>
     </div>
@@ -276,25 +282,48 @@ export function Home() {
 
 const INSTALL_COMMAND = `git clone ${SITE.repo}.git && cd NexusIAM/deploy && docker compose up -d --build`;
 
+/** 复制成功的着色停留时长，与 styles.css 的 --dur-* 无关，是给用户读完一眼的时间。 */
+const COPIED_HOLD = 1800;
+
 function HeroCommand() {
   const [copied, setCopied] = useState(false);
+  const [atEnd, setAtEnd] = useState(true);
+  const scroller = useRef<HTMLElement>(null);
+
+  // 没有溢出时 scrollWidth === clientWidth，渐隐直接保持隐藏，不会凭空出现一条灰边。
+  const sync = () => {
+    const el = scroller.current;
+    if (!el) return;
+    setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 2);
+  };
+
+  useEffect(() => {
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
 
   const copy = () => {
     if (!navigator.clipboard) return;
     navigator.clipboard.writeText(INSTALL_COMMAND).then(
       () => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
+        window.setTimeout(() => setCopied(false), COPIED_HOLD);
       },
       () => undefined,
     );
   };
 
   return (
-    <div className="hero-cmd">
-      <span>{INSTALL_COMMAND}</span>
+    <div className="hero-cmd rise" data-copied={copied} data-at-end={atEnd}>
+      <div className="hero-cmd-scroll">
+        <code ref={scroller} onScroll={sync}>
+          {INSTALL_COMMAND}
+        </code>
+        <span className="hero-cmd-fade" aria-hidden="true" />
+      </div>
       <button type="button" aria-label="复制安装命令" title={copied ? '已复制' : '复制'} onClick={copy}>
-        {copied ? <Shield size={14} /> : <Copy size={14} />}
+        {copied ? <Check size={14} /> : <Copy size={14} />}
       </button>
     </div>
   );

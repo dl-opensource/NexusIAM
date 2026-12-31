@@ -50,9 +50,9 @@ readinessProbe:  /actuator/health/readiness
 | 能力 | compose | k8s |
 | --- | --- | --- |
 | 文档站 | 独立服务 + 端口 | 清单中未包含，需另行部署 |
-| 资源限制 | `mem_limit` | 需在清单里补 requests/limits |
+| 资源限制 | `mem_limit` | 清单已给出 requests/limits，按节点容量调整即可 |
 | TLS | 由前置网关终结 | 由 Ingress 控制器终结 |
-| 滚动升级 | `up -d` 换镜像 | 原生滚动，注意 PVC 的 ReadWriteOnce |
+| 滚动升级 | `up -d` 换镜像 | 原生滚动；`nexusiam-server-data` 的 accessModes 为 ReadWriteMany，未指定 storageClassName 而取集群默认存储类，默认类不支持 RWX 时 Pod 会卡在 Pending，需换成支持 RWX 的类或改用 S3 存储 |
 
 ## 相关文档
 

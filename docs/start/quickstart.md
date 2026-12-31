@@ -119,6 +119,8 @@ docker compose down          # 停止，保留数据卷
 docker compose down -v       # 停止并删除数据卷，不可恢复
 ```
 
+`down -v` 删除的 `nexusiam-data` 卷同时装着主密钥、上传件与文件日志，误删后的判定与处置见[故障排查](../deploy/troubleshooting.md)的「启动与部署」一节。
+
 ## 下一步
 
 | 目标 | 文档 |

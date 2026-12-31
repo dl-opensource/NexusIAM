@@ -1,6 +1,8 @@
 # 配置项参考
 
-配置来源有三层，优先级从高到低：环境变量、`SPRING_APPLICATION_JSON`、`application.yml` 内的默认值。生产 profile 只覆盖少数几项。
+配置来源有三层，优先级从高到低：`SPRING_APPLICATION_JSON`、环境变量、`application.yml` 内的默认值。生产 profile 只覆盖少数几项。
+
+`SPRING_APPLICATION_JSON` 排在环境变量之上，会覆盖 compose 注入的单项环境变量（见 `deploy/.env.example` 末节）。因此同一属性在两处都填时以 JSON 侧生效，只对照 `.env` 排查取值会得出相反结论；一个属性不应同时在两处配置。
 
 ## 环境变量文件
 
@@ -33,7 +35,7 @@ docker compose up -d --force-recreate server
 
 ## 分组速览
 
-`deploy/.env.example` 按九节组织：
+`deploy/.env.example` 按十二节组织（`# ====` 分节标题共 12 个）：
 
 | 分组 | 关键项 | 说明 |
 | --- | --- | --- |
@@ -41,11 +43,14 @@ docker compose up -d --force-recreate server
 | 数据存储 | `MYSQL_*`、`SPRING_DATASOURCE_*`、`SPRING_DATA_REDIS_*` | 内置库参数或外部库连接 |
 | 密码学与审计 | `NEXUSIAM_MASTER_KEY`、`NEXUSIAM_CRYPTO_ALG`、`AUDIT_HASH_ALG`、`PASSWORD_ALGORITHM` | 主密钥与算法选型 |
 | 对外地址 | `NEXUSIAM_BASE_URL`、`NEXUSIAM_ISSUER`、`FRONTEND_LOGIN_URL`、`FRONTEND_CONSOLE_URL`、`CORS_ALLOWED_ORIGINS`、`WEBAUTHN_RP_ID`、`NEXUSIAM_TENANT_DOMAIN_SUFFIXES` | issuer、回调与跨域 |
-| 会话与文档 | `SPRING_PROFILES_ACTIVE`、`SESSION_COOKIE_*`、`OPENAPI_ENABLED`、`SERVER_JAVA_OPTS`、`PROD_MEM_LIMIT` | 会话与运行参数 |
+| 会话与接口文档 | `SPRING_PROFILES_ACTIVE`、`SESSION_COOKIE_*`、`OPENAPI_ENABLED`、`SERVER_JAVA_OPTS`、`PROD_MEM_LIMIT` | 会话与运行参数 |
 | 初始化管理员 | `BOOTSTRAP_*` | 首启播种 |
-| 邮件 | `MAIL_*` | 全局 SMTP |
+| 邮件（SMTP） | `MAIL_*` | 全局 SMTP |
 | 对象存储 | `STORAGE_TYPE`、`S3_*` | 控制台内配置优先 |
-| 联邦与同步 | `FEDERATION_*`、`SCIM_*`、`PROVISIONING_*`、`SYNC_PUSH_RETRY_*` | 出站边界与重试 |
+| 上游身份联邦 | `FEDERATION_*` | 出站边界、超时与 SSRF 防护 |
+| SCIM 供给端点 | `SCIM_*` | 入站接口的权限与分页上限 |
+| SCIM 下游开通（出站） | `PROVISIONING_*`、`SYNC_PUSH_RETRY_*` | 出站同步的重试与租约 |
+| 其他参数 | `SPRING_APPLICATION_JSON`（注释示例） | 未单列为环境变量的属性注入位 |
 
 ## 必须修改的项
 
@@ -78,7 +83,7 @@ SPRING_DATA_REDIS_DATABASE=0
 
 | 键 | 取值 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `NEXUSIAM_CRYPTO_ALG` | `AES` / `SM4` | AES | 数据密钥算法；KEK 侧恒为 AES |
+| `NEXUSIAM_CRYPTO_ALG` | `SM4` / `AES` | SM4 | 数据密钥算法，默认国密 SM4；KEK 侧恒为 AES，不随本项改变 |
 | `AUDIT_HASH_ALG` | `SM3` / `SHA-256` | SM3 | 审计链摘要 |
 | `PASSWORD_ALGORITHM` | `bcrypt` / `argon2` / `sm3-pbkdf2` | bcrypt | 口令签发算法；存量哈希仍可校验 |
 
@@ -90,7 +95,7 @@ SPRING_DATA_REDIS_DATABASE=0
 | --- | --- | --- |
 | `SESSION_COOKIE_SECURE` | false | 启用 TLS 后必须 true |
 | `SESSION_COOKIE_NAME` | 前缀 | 实际写出为 `{前缀}_T{租户id}` |
-| `SESSION_COOKIE_DOMAIN` | 空 | 空为 host-only；填父域需与 secure 同用，且**不能带前导点**（容器会抛异常导致所有登录 500） |
+| `SESSION_COOKIE_DOMAIN` | 空 | 空为 host-only；填父域需与 secure 同用。**前导点会在入口被归一化掉**（Spring Session 的校验不允许前导点，平台在 `TenantScopedSessionIdResolver` 先行剥除），因此写与不写等价，但建议按裸主机名书写（容器会抛异常导致所有登录 500） |
 | `SESSION_TIMEOUT` | 30m | 见下方「未透传变量」 |
 
 ## 首启播种
@@ -98,7 +103,8 @@ SPRING_DATA_REDIS_DATABASE=0
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `BOOTSTRAP_ENABLED` | true | **不要为了加固关掉它**：关掉后权限目录与角色不会建立，系统表面正常但无人可管理 |
-| `BOOTSTRAP_TENANT_CODE` / `_NAME` | `default` | 引导租户 |
+| `BOOTSTRAP_TENANT_CODE` | `default` | 引导租户编码，契约 `^[a-z][a-z0-9-]{1,63}$`，须小写 |
+| `BOOTSTRAP_TENANT_NAME` | `NexusIAM 默认租户` | 引导租户显示名，可在控制台改名 |
 | `BOOTSTRAP_ADMIN_USERNAME` | `admin` | 改名等于**新建**一个超管，原账号仍在；要改登录名请在控制台操作 |
 | `BOOTSTRAP_ADMIN_PASSWORD` | 公开默认值 | 用它建号时会附带强制改密标记；配置为强口令则不附带 |
 | `BOOTSTRAP_CONSOLE_CLIENT_ID` | `nexusiam-console` | 控制台是公共客户端，强制 PKCE，**没有密钥** |
@@ -126,6 +132,8 @@ SPRING_APPLICATION_JSON={"server":{"servlet":{"session":{"timeout":"1h"}}},"nexu
 除对象存储（控制台内保存即生效）与逐应用同步开关外，所有配置项改动都需要重启进程。平台没有通用热刷新机制——运行期两套取值并存是更难排查的问题。
 
 `SERVER_JAVA_OPTS` 与 `PROD_MEM_LIMIT` 需要**重建**容器而不只是重启。
+
+未被 `docker-compose.yml` 转发的变量清单与逐项核对方法，见[故障排查](troubleshooting.md)的「静默失败」一节。
 
 ## 相关文档
 

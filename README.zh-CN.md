@@ -180,7 +180,7 @@ sequenceDiagram
 | 分组 | 内容 |
 | --- | --- |
 | [开始使用](docs/start/overview.md) | 产品概览、快速开始、核心概念、系统架构 |
-| [控制台导览](docs/console/shell.md) | 60 个功能页按职责域分组，逐页配图 |
+| [控制台导览](docs/console/shell.md) | 12 个分组共 60 个功能页，另加顶层概览页（菜单路由共 61 条），逐页配图 |
 | [品牌与门户](docs/brand/theming.md) | 主题预设、自建主题、登录页变体、用户门户 |
 | [协议与接入](docs/protocols/oidc.md) | OIDC、SAML、CAS、SCIM、联邦、同步与协议转换 |
 | [开发者](docs/dev/open-api.md) | 开放 API、服务账号与 Agent、Forward Auth、Java SDK |
@@ -201,7 +201,7 @@ bash install.sh --base-url http://localhost:9080
 ```
 
 不需要先查版本号：脚本解析最近一次发布，镜像按 `latest` 拉取，compose 与 `.env`
-模板取自同一个发布标签。需要回退点时用 `--version 1.0.2` 固定。
+模板取自同一个发布标签。需要回退点时用 `--version 1.0.3` 固定。
 
 评估功能时加 `--with-demo`：播种一套虚构的组织、用户、用户组与应用，审计链校验、
 策略分层与职责分离当场可试。演示口令随机生成并写入 `.demo-password`，没有出厂演示口令，

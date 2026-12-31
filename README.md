@@ -195,7 +195,7 @@ repo never diverge.
 | Section | Contents |
 | --- | --- |
 | [开始使用 / Getting started](docs/start/overview.md) | Overview, quick start, core concepts, architecture |
-| [控制台导览 / Console tour](docs/console/shell.md) | All 60 console pages, grouped by responsibility, with screenshots |
+| [控制台导览 / Console tour](docs/console/shell.md) | All 60 grouped console pages plus the top-level dashboard (61 menu routes), by responsibility, with screenshots |
 | [品牌与门户 / Branding](docs/brand/theming.md) | Theme presets, custom themes, login page variants, user portal |
 | [协议与接入 / Protocols](docs/protocols/oidc.md) | OIDC, SAML, CAS, SCIM, federation, provisioning, bridges |
 | [开发者 / Developers](docs/dev/open-api.md) | Open API, service accounts and agents, forward auth, Java SDK |
@@ -218,7 +218,7 @@ bash install.sh --base-url http://localhost:9080
 
 No version to pick: the installer resolves the newest published release, pulls
 its images under the `latest` tag and downloads the matching Compose files, so
-the two always come from the same release. Pin with `--version 1.0.2` when you
+the two always come from the same release. Pin with `--version 1.0.3` when you
 need a rollback point.
 
 Evaluating features? Add `--with-demo` to seed a fictional org tree, users, groups
