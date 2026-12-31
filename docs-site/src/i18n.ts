@@ -122,6 +122,8 @@ export interface UIStrings {
     select: string;
     open: string;
     dismiss: string;
+    /** 底部提示：斜杠也能唤起搜索（与 App.tsx 的键盘监听同源）。 */
+    slashHint: string;
   };
   doc: {
     crumbRoot: string;
@@ -206,6 +208,7 @@ export const UI: Record<Lang, UIStrings> = {
       select: '选择',
       open: '打开',
       dismiss: '关闭',
+      slashHint: '也能唤起搜索',
     },
     doc: {
       crumbRoot: '文档',
@@ -405,6 +408,7 @@ export const UI: Record<Lang, UIStrings> = {
       select: 'to select',
       open: 'to open',
       dismiss: 'to close',
+      slashHint: 'also opens search',
     },
     doc: {
       crumbRoot: 'Docs',

@@ -135,6 +135,9 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
           <span>
             <span className="kbd">Esc</span> {ui.search.dismiss}
           </span>
+          <span>
+            <span className="kbd">/</span> {ui.search.slashHint}
+          </span>
         </div>
       </div>
     </div>
