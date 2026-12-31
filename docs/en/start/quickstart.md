@@ -82,7 +82,7 @@ The start order is constrained by health checks: `server` waits for MySQL and Re
 | Documentation site | <http://localhost:9082> | Separate static container, not started by default |
 | Server directly | <http://localhost:9081> | Port `SERVER_PORT`, bound to `127.0.0.1` only, for health checks and debugging inside the network |
 
-The gateway binds to `0.0.0.0` by default, so it is reachable from outside as soon as the install finishes. nginx inside the container only does `listen 80`, though, so that leg is plain HTTP, and serving traffic externally requires TLS one of two ways: a cloud load balancer terminates HTTPS and forwards to `HTTP_PORT`, or the commented 443 server block in `nginx/nexusiam.conf` is enabled. With a reverse proxy already on the host, pull `HTTP_BIND` back to `127.0.0.1` (add `--bind-loopback` to the installer) — see [Reverse proxy and TLS](../../deploy/reverse-proxy.md). Note that `--base-url http://localhost:9080` only sets the issuer and the callback addresses; it does not narrow the port binding.
+The gateway binds to `0.0.0.0` by default, so it is reachable from outside as soon as the install finishes. nginx inside the container only does `listen 80`, though, so that leg is plain HTTP, and serving traffic externally requires TLS one of two ways: a cloud load balancer terminates HTTPS and forwards to `HTTP_PORT`, or the commented 443 server block in `nginx/nexusiam.conf` is enabled. With a reverse proxy already on the host, pull `HTTP_BIND` back to `127.0.0.1` (add `--bind-loopback` to the installer) — see [Reverse proxy and TLS](../deploy/reverse-proxy.md)). Note that `--base-url http://localhost:9080` only sets the issuer and the callback addresses; it does not narrow the port binding.
 
 ## First sign-in
 
@@ -98,7 +98,7 @@ Credentials of the seeded administrator account:
 
 The interface after signing in:
 
-![Console dashboard](../../img/console-dashboard.png)
+![Console dashboard](../../img/console-dashboard.png))
 
 ## Schema and reference data
 
@@ -124,7 +124,7 @@ These are the items marked 【必须修改】 in `.env.example`. Keeping the def
 | `WEBAUTHN_RP_ID` | Must equal the domain users actually visit; changing it later invalidates every registered passkey |
 | `BOOTSTRAP_ADMIN_PASSWORD` | See above |
 
-The full semantics of every value are in the [configuration reference](../../deploy/configuration.md).
+The full semantics of every value are in the [configuration reference](../deploy/configuration.md)).
 
 ## Using an existing MySQL and Redis
 
@@ -145,7 +145,7 @@ docker compose down          # stop, keep the data volumes
 docker compose down -v       # stop and delete the data volumes, unrecoverable
 ```
 
-The `nexusiam-data` volume removed by `down -v` holds the master key, the uploaded files and the file logs at the same time. How to judge and recover from an accidental deletion is in the "Startup and deployment" section of [Troubleshooting](../../deploy/troubleshooting.md).
+The `nexusiam-data` volume removed by `down -v` holds the master key, the uploaded files and the file logs at the same time. How to judge and recover from an accidental deletion is in the "Startup and deployment" section of [Troubleshooting](../deploy/troubleshooting.md)).
 
 ## Next steps
 
@@ -154,5 +154,5 @@ The `nexusiam-data` volume removed by `down -v` holds the master key, the upload
 | Script parameters and the environment file | [Installer script deployment](../deploy/install-script.md) |
 | Understand how tenants, applications, subjects and policies relate | [Core concepts](../start/concepts.md) |
 | Connect your first OIDC application | [OIDC and OAuth 2.0](../protocols/oidc.md) |
-| Configure the domain and reverse proxy | [Reverse proxy and TLS](../../deploy/reverse-proxy.md) |
-| Back up data and keys | [Backup, upgrade and rollback](../../deploy/backup-upgrade.md) |
+| Configure the domain and reverse proxy | [Reverse proxy and TLS](../deploy/reverse-proxy.md)) |
+| Back up data and keys | [Backup, upgrade and rollback](../deploy/backup-upgrade.md)) |

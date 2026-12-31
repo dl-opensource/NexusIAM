@@ -7,6 +7,17 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+### Added
+- English translations for all 42 documentation pages (previously 6). The
+  documentation site now renders the full set in both languages, and the build
+  emits 85 static pages instead of 49.
+
+### Changed
+- Existing English pages were re-pointed at the mirror tree: links that had to
+  fall back to the Chinese tree because no translation existed now resolve inside
+  `docs/en/`. Per the convention in `docs/guide/development.md`, a link stays in
+  the mirror only when the target has been translated.
+
 ## [1.0.5] - 2026-12-31
 
 Deployment ergonomics release: the server and console images are functionally

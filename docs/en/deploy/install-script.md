@@ -192,7 +192,7 @@ If you only use script parameters and never touch `.env`, four things need a dec
 | Item | How to decide |
 | --- | --- |
 | `--base-url` | The address users actually see in their browser, not the address inside the container |
-| `NEXUSIAM_MASTER_KEY` | Already generated randomly by the script. **Back it up** — see [Backup, upgrade and rollback](../../deploy/backup-upgrade.md) |
+| `NEXUSIAM_MASTER_KEY` | Already generated randomly by the script. **Back it up** — see [Backup, upgrade and rollback](./backup-upgrade.md)) |
 | How the gateway is exposed | Bound to `0.0.0.0` by default, reachable from outside as soon as it is installed, but plain HTTP only — TLS has to be added; with a front reverse proxy on the host, add `--bind-loopback` |
 | Where the database comes from | The built-in container or an external instance (`--external-db`) |
 
@@ -286,7 +286,7 @@ All four headers must be passed: `Host` is what resolves the tenant by domain; `
 
 Also set `SESSION_COOKIE_SECURE` to `true` in `.env`.
 
-Details in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
+Details in [Reverse proxy and TLS](./reverse-proxy.md)).
 
 ### Case two: no front layer, the gateway is exposed directly (default)
 
@@ -303,7 +303,7 @@ Being reachable is not being encrypted. nginx inside the container only does `li
 | Cloud load balancer / CDN terminates HTTPS | Forward to `9080`, keep `--base-url` as https, and set `SESSION_COOKIE_SECURE` to `true` |
 | The container gateway terminates it itself | Enable the commented 443 server block in `deploy/nginx/nexusiam.conf`, put the certificates in `nginx/certs/`, and additionally map port 443 |
 
-Until one of those two is in place, the session cookie and the sign-in password travel on an unencrypted channel over the public network, and `WEBAUTHN_RP_ID` with passkeys is unavailable on an http origin. The installer prints a "gateway binding" line in its closing summary that states the plain-HTTP exposure outright; once TLS is in place, realign `.env` with the three items listed in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
+Until one of those two is in place, the session cookie and the sign-in password travel on an unencrypted channel over the public network, and `WEBAUTHN_RP_ID` with passkeys is unavailable on an http origin. The installer prints a "gateway binding" line in its closing summary that states the plain-HTTP exposure outright; once TLS is in place, realign `.env` with the three items listed in [Reverse proxy and TLS](./reverse-proxy.md)).
 
 ### Case three: internal network only
 
@@ -352,9 +352,9 @@ docker compose pull && docker compose up -d
 bash install.sh --version 1.0.4 --base-url https://iam.example.com
 ```
 
-`--version` changes two places at once: the image tags become `:1.0.4`, and the deployment files are downloaded from `v1.0.4` as well, so unreleased changes cannot slip in. Rolling back means setting the three `*_IMAGE` values back to the previous tag and running `up -d`, provided that release's database changes were backward compatible (see [Backup, upgrade and rollback](../../deploy/backup-upgrade.md)).
+`--version` changes two places at once: the image tags become `:1.0.4`, and the deployment files are downloaded from `v1.0.4` as well, so unreleased changes cannot slip in. Rolling back means setting the three `*_IMAGE` values back to the previous tag and running `up -d`, provided that release's database changes were backward compatible (see [Backup, upgrade and rollback](./backup-upgrade.md))).
 
-The pre-upgrade checklist is in [Backup, upgrade and rollback](../../deploy/backup-upgrade.md).
+The pre-upgrade checklist is in [Backup, upgrade and rollback](./backup-upgrade.md)).
 
 ## Stopping and uninstalling
 
@@ -378,13 +378,13 @@ Before deleting the data volumes, make sure the database and the master key are 
 | Sign-in succeeds and then lands back on the login page | The front layer does not pass `X-Forwarded-Proto`, or `SESSION_COOKIE_SECURE` does not match the real protocol |
 | Pulling images times out | Point `--registry` at a reachable repository prefix, or build locally with `--build` |
 
-If you changed `.env` and see no effect, first follow the "silent failure" section of [Troubleshooting](../../deploy/troubleshooting.md) to confirm the variables are actually forwarded by compose.
+If you changed `.env` and see no effect, first follow the "silent failure" section of [Troubleshooting](./troubleshooting.md)) to confirm the variables are actually forwarded by compose.
 
 ## Related documents
 
 | Topic | Document |
 | --- | --- |
 | Manual Compose deployment and the file layout | [Docker Compose deployment](compose.md) |
-| The semantics of every configuration item | [Configuration reference](../../deploy/configuration.md) |
-| What to back up and what to check before upgrading | [Backup, upgrade and rollback](../../deploy/backup-upgrade.md) |
-| Production hardening items | [Production hardening checklist](../../security/hardening.md) |
+| The semantics of every configuration item | [Configuration reference](./configuration.md)) |
+| What to back up and what to check before upgrading | [Backup, upgrade and rollback](./backup-upgrade.md)) |
+| Production hardening items | [Production hardening checklist](../security/hardening.md)) |

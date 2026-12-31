@@ -56,7 +56,7 @@ These are concepts at different levels and must not be conflated:
 - `nxi_user.is_platform_admin` is a **flag on the account**, written by the seed. It is not the same thing as any role.
 - `PLATFORM_ADMIN` and `TENANT_ADMIN` are **built-in roles**; what they can call is decided by their set of permission codes.
 - A platform administrator can "act as a tenant" (`X-Act-As-Tenant`). That mechanism only changes the data scope; it does not change the session identity or where the permissions come from.
-- Application access control **does not exempt platform administrators**. By default a platform administrator cannot sign in to a downstream application through single sign-on; an explicit application grant is required. This is a separate rule from platform administrators always passing API authorisation, and the reasoning for each is in the [security model](../../security/model.md).
+- Application access control **does not exempt platform administrators**. By default a platform administrator cannot sign in to a downstream application through single sign-on; an explicit application grant is required. This is a separate rule from platform administrators always passing API authorisation, and the reasoning for each is in the [security model](../security/model.md)).
 
 ## Subject
 

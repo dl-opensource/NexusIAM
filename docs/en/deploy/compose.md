@@ -65,9 +65,9 @@ The equivalent installer script parameter is `--instance`; the details are in th
 
 The gateway binds to `0.0.0.0` by default, which means the instance is reachable from outside the moment `docker compose up -d` finishes. This default was loosened on purpose: the goal is a lower barrier on the first deployment, so the stack is usable as installed without putting an nginx in front of it first. The price is that responsibility for TLS is handed explicitly to whoever deploys the instance. nginx inside the container only does `listen 80`, and Compose does not publish 443 — nothing listens on 443 inside the container, so publishing it would only produce a dead mapping that refuses connections. The default shape is therefore plain HTTP exposed directly, not an encrypted entry point.
 
-A fresh install is reachable straight away, but TLS then has to be added, one of two ways: let a cloud load balancer terminate HTTPS and forward to `${HTTP_PORT}`, or enable the commented 443 server block in `nginx/nexusiam.conf`, put the certificates in `deploy/nginx/certs/` and add the 443 mapping yourself. `SESSION_COOKIE_SECURE` (default `false`) follows wherever TLS terminates: set it to `true` only when the browser really is on https, and leave it `false` on an http origin, otherwise the `Secure` flag conflicts with http and the browser drops the session cookie — the symptom and how to locate it are in the "front proxy and external address" section of [Troubleshooting](../../deploy/troubleshooting.md).
+A fresh install is reachable straight away, but TLS then has to be added, one of two ways: let a cloud load balancer terminate HTTPS and forward to `${HTTP_PORT}`, or enable the commented 443 server block in `nginx/nexusiam.conf`, put the certificates in `deploy/nginx/certs/` and add the 443 mapping yourself. `SESSION_COOKIE_SECURE` (default `false`) follows wherever TLS terminates: set it to `true` only when the browser really is on https, and leave it `false` on an http origin, otherwise the `Secure` flag conflicts with http and the browser drops the session cookie — the symptom and how to locate it are in the "front proxy and external address" section of [Troubleshooting](./troubleshooting.md)).
 
-When the host already has a front nginx or load balancer, pull `HTTP_BIND` back to `127.0.0.1` and let that layer terminate 443 and hold the certificates, reverse-proxying to `${HTTP_PORT}`. The installer parameter for it is `--bind-loopback`, and the shapes are laid out in [Reverse proxy and TLS](../../deploy/reverse-proxy.md).
+When the host already has a front nginx or load balancer, pull `HTTP_BIND` back to `127.0.0.1` and let that layer terminate 443 and hold the certificates, reverse-proxying to `${HTTP_PORT}`. The installer parameter for it is `--bind-loopback`, and the shapes are laid out in [Reverse proxy and TLS](./reverse-proxy.md)).
 
 The server port offers no binding switch: publishing the backend directly makes the gateway's source-address allow list for `/actuator/` meaningless.
 
@@ -82,7 +82,7 @@ Why the server's direct port is bound to loopback: the gateway restricts `/actua
 | `nexusiam-data` | `/var/lib/nexusiam` | **The KEK file**, local object storage, application logs |
 | `nexusiam-gateway-logs` | `/var/log/nginx` | Gateway logs |
 
-`nexusiam-data` is what makes backup and migration work — see [Backup, upgrade and rollback](../../deploy/backup-upgrade.md).
+`nexusiam-data` is what makes backup and migration work — see [Backup, upgrade and rollback](./backup-upgrade.md)).
 
 ### Dependencies and health checks
 
@@ -111,7 +111,7 @@ Requires Compose v2.24.4 or later (the overlay uses `!reset` to remove the depen
 
 Once `SPRING_DATASOURCE_URL` is filled in it takes over the connection string completely: the database name is no longer appended and the database is not created automatically, so the database and the account must exist first.
 
-The equivalent switch on the Kubernetes side is the chart's `datastore.bundled=false` together with `external.*` — see [Kubernetes deployment](../../deploy/kubernetes.md).
+The equivalent switch on the Kubernetes side is the chart's `datastore.bundled=false` together with `external.*` — see [Kubernetes deployment](./kubernetes.md)).
 
 ## Local development
 
@@ -144,6 +144,6 @@ The development data layer publishes its ports on the loopback address (MySQL 33
 
 | Topic | Document |
 | --- | --- |
-| What every configuration item means | [Configuration reference](../../deploy/configuration.md) |
-| Serving traffic externally | [Reverse proxy and TLS](../../deploy/reverse-proxy.md) |
-| Kubernetes | [Kubernetes deployment](../../deploy/kubernetes.md) |
+| What every configuration item means | [Configuration reference](./configuration.md)) |
+| Serving traffic externally | [Reverse proxy and TLS](./reverse-proxy.md)) |
+| Kubernetes | [Kubernetes deployment](./kubernetes.md)) |

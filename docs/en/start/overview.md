@@ -49,9 +49,9 @@ The normal upgrade path is therefore to replace the images and restart — datab
 
 ## Interfaces
 
-The console is divided into 12 groups by area of responsibility, holding 60 grouped feature pages in total, plus a top-level dashboard that belongs to no group; the sidebar therefore has 61 menu routes altogether. The user portal ships in the same front-end artifact as the console, and the portal side exposes self-service capabilities only. The page-by-page tour with screenshots is in the [console tour](../../console/shell.md).
+The console is divided into 12 groups by area of responsibility, holding 60 grouped feature pages in total, plus a top-level dashboard that belongs to no group; the sidebar therefore has 61 menu routes altogether. The user portal ships in the same front-end artifact as the console, and the portal side exposes self-service capabilities only. The page-by-page tour with screenshots is in the [console tour](../console/shell.md)).
 
-![Console dashboard](../../img/console-dashboard.png)
+![Console dashboard](../../img/console-dashboard.png))
 
 ## Licence and dependencies
 

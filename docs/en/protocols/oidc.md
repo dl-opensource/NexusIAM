@@ -19,7 +19,7 @@ Every address is relative to the issuer. The issuer comes from `NEXUSIAM_ISSUER`
 | Consent page | `/oauth2/consent` |
 | RP-initiated logout | `/connect/logout` |
 
-Under multi-tenancy the same set of endpoints returns a different issuer and key set depending on the tenant of the request — see [multi-tenant isolation](../../security/model.md).
+Under multi-tenancy the same set of endpoints returns a different issuer and key set depending on the tenant of the request — see [multi-tenant isolation](../security/model.md)).
 
 ## Grant types
 
@@ -113,11 +113,11 @@ Issued tokens enter a ledger that can be searched by application, subject, scope
 | Dynamic client registration (RFC 7591) | Not advertised by the endpoints |
 | PAR, DPoP, JAR, CIBA, RAR | Not provided by the current implementation |
 | Family revocation on refresh token replay | Not implemented |
-| Immediate revocation of an already issued JWT | Partially supported: introspection and `/userinfo` honour revocation (see the previous section), but a Bearer JWT that a third-party resource server verifies offline against the JWK is not controlled — it only stops working when the token expires naturally, see the [security model](../../security/model.md) |
+| Immediate revocation of an already issued JWT | Partially supported: introspection and `/userinfo` honour revocation (see the previous section), but a Bearer JWT that a third-party resource server verifies offline against the JWK is not controlled — it only stops working when the token expires naturally, see the [security model](../security/model.md)) |
 
 ## Related documents
 
 | Topic | Document |
 | --- | --- |
-| How applications and clients relate | [Applications and single sign-on](../../console/sso.md) |
-| Single logout | [Authentication security](../../console/security.md) |
+| How applications and clients relate | [Applications and single sign-on](../console/sso.md)) |
+| Single logout | [Authentication security](../console/security.md)) |
