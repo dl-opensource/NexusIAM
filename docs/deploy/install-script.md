@@ -106,8 +106,8 @@ bash install.sh --base-url https://iam.example.com --with-demo
 
 | 项 | 要求 |
 | --- | --- |
-| Docker Engine | 已安装且当前用户可访问守护进程 |
-| Docker Compose | v2；使用 `--external-db` 时需 v2.24.4 以上（覆盖层依赖 `!reset`） |
+| Docker Engine 或 podman | 已安装且当前用户可访问；脚本优先探测 docker，没有 docker 时回落 podman（RHEL/Fedora 默认装 podman） |
+| Compose | `docker compose` / `docker-compose` / `podman compose` / `podman-compose` 任一；使用 `--external-db` 时需 Docker Compose v2.24.4 以上（覆盖层依赖 `!reset`），`podman-compose` 对 `!reset` 的支持不同，脚本会明确告警 |
 | curl 或 wget | 下载部署文件 |
 | git | 仅 `--build` 需要 |
 | 端口 | 默认占用 `9080`（网关）与可选的 `9082`（文档站） |
@@ -358,7 +358,7 @@ docker compose pull && docker compose up -d
 bash install.sh --version 1.0.4 --base-url https://iam.example.com
 ```
 
-`--version` 同时改两处：镜像标签变为 `:1.0.5`，部署文件也从 `v1.0.5` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
+`--version` 同时改两处：镜像标签变为 `:1.0.6`，部署文件也从 `v1.0.6` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
 
 升级前的核对项见[备份、升级与回滚](../deploy/backup-upgrade.md)。
 
