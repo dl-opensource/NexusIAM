@@ -16,7 +16,9 @@ identical to 1.0.0 apart from their version metadata.
 - `deploy/install.sh` resolves the newest published release on its own, so a
   first install needs no version number. It queries the repository's latest
   GitHub Release, falls back to the newest tag, and downloads the Compose files
-  from that same ref, keeping configuration and images from one release.
+  from that same ref, keeping configuration and images from one release. The
+  installer now leaves a copy of itself in the install directory, so upgrading
+  is rerunning the same command instead of downloading again.
 - The release workflow now opens a GitHub Release from the matching `CHANGELOG`
   section on tag push, and marks pre-release versions as such.
 

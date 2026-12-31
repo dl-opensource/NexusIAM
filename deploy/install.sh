@@ -127,6 +127,21 @@ random_admin_password() {
   printf 'Nx%s%s@%s' "$(printf '%s' "$body" | cut -c1-4 | tr 'a-z' 'A-Z')" "$(printf '%s' "$body" | cut -c5-9)" "$(random_hex 2 | tr 'a-f' '059418')"
 }
 
+# 把脚本自身留一份在安装目录里，升级才是同一条命令：文档与结尾摘要都按
+# 「cd 到安装目录后重跑」来写。管道执行时 $0 不是文件，这时跳过。
+keep_installer() {
+  [ -f "${0:-}" ] || return 0
+  local dest="${INSTALL_DIR}/install.sh"
+  # 用 inode 而不是字符串比较：脚本可能以相对路径执行，安装目录也可能是软链，
+  # 拼出来的字面量不同但指向同一个文件，拷自己会报错。
+  if [ "$0" -ef "$dest" ] 2>/dev/null; then return 0; fi
+  if cp "$0" "$dest"; then
+    chmod 700 "$dest" 2>/dev/null || true
+  else
+    warn "未能把安装脚本复制到 ${dest}，升级时需要重新下载。"
+  fi
+}
+
 host_of() { printf '%s' "$1" | sed -e 's#^[a-zA-Z]*://##' -e 's#/.*##' -e 's#:.*##'; }
 
 resolve_base_url() {
@@ -321,6 +336,7 @@ require_docker
 resolve_base_url
 log "安装目录 ${INSTALL_DIR}"
 mkdir -p "$INSTALL_DIR"
+keep_installer
 COMPOSE_DIR="${INSTALL_DIR}"
 if [ "$BUILD" -eq 1 ]; then fetch_source; else download_deployment_files; fi
 write_env

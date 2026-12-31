@@ -84,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/
 | `SESSION_COOKIE_SECURE` | `--base-url` 为 https 时置 `true` |
 | `SERVER_IMAGE` 等三项 | `<registry>/nexusiam-<组件>:<tag>`，未指定 `--version` 时为 `latest` |
 
-生成的 `.env` 权限为 `600`。管理员口令同时写入同目录下的 `.bootstrap-admin-password`，同样 `600`。
+生成的 `.env` 权限为 `600`。管理员口令同时写入同目录下的 `.bootstrap-admin-password`，同样 `600`。安装目录里还会留下 `install.sh`（`700`）与下载来的 `docker-compose.yml`、`nginx/`，升级时直接重跑即可。
 
 ### 位置与生效
 
@@ -240,6 +240,8 @@ bash install.sh --base-url https://iam.example.com
 ```
 
 脚本重新解析最近一次发布：部署文件按新标签下载，`docker compose pull` 取回新的 `latest` 镜像，`up -d` 只重建镜像或配置发生变化的容器。已存在的 `.env` 原样沿用，主密钥与口令不动。数据库结构随进程启动自动增量对齐。
+
+能直接重跑的前提是脚本还在：安装时它会把自身复制一份到安装目录（权限 `700`），所以升级不需要重新下载。以管道方式执行时拿不到脚本文件，这一步跳过，此时升级需要先按上面的地址重新取一次。
 
 只想换镜像、不动部署文件时用底层命令：
 
