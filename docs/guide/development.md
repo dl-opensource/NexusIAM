@@ -108,7 +108,7 @@ cd ../docs-site && corepack pnpm build
 确认匿名可拉、开一条 GitHub Release。
 
 ```bash
-git tag -a v1.0.1 -m "NexusIAM 1.0.1"
+git tag -a v1.0.2 -m "NexusIAM 1.0.2"
 git push origin v1.0.1
 ```
 

@@ -2,7 +2,7 @@ name: release
 
 # 发布官方镜像到 Docker Hub。
 #
-# 触发方式：推送形如 v1.0.1 的标签 —— 发布镜像并开一条 GitHub Release；
+# 触发方式：推送形如 v1.0.2 的标签 —— 发布镜像并开一条 GitHub Release；
 # 或手动运行 workflow 填版本号 —— 只重建镜像，用于镜像被误删或中途中断。
 #
 # 发布目标只有一个：
@@ -27,7 +27,7 @@ on:
       version:
         description: '镜像版本标签，不带前缀 v'
         required: true
-        default: '1.0.1'
+        default: '1.0.2'
 
 permissions:
   contents: read

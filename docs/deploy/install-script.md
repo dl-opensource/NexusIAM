@@ -256,10 +256,10 @@ docker compose pull && docker compose up -d
 `latest` 没有回退点：滚动出问题时无从指回上一版，只能依赖备份。长期运行的实例建议把三个镜像标签固定在具体版本上，此后每次升级都显式带上版本号：
 
 ```bash
-bash install.sh --version 1.0.1 --base-url https://iam.example.com
+bash install.sh --version 1.0.2 --base-url https://iam.example.com
 ```
 
-`--version` 同时改两处：镜像标签变为 `:1.0.1`，部署文件也从 `v1.0.1` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
+`--version` 同时改两处：镜像标签变为 `:1.0.2`，部署文件也从 `v1.0.2` 下载，不会混入未发布的改动。回滚即把三个 `*_IMAGE` 改回上一个标签再 `up -d`，前提是那次数据库变更是向后兼容的（见[备份、升级与回滚](../deploy/backup-upgrade.md)）。
 
 升级前的核对项见[备份、升级与回滚](../deploy/backup-upgrade.md)。
 

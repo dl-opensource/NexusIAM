@@ -201,7 +201,7 @@ bash install.sh --base-url http://localhost:9080
 ```
 
 不需要先查版本号：脚本解析最近一次发布，镜像按 `latest` 拉取，compose 与 `.env`
-模板取自同一个发布标签。需要回退点时用 `--version 1.0.1` 固定。
+模板取自同一个发布标签。需要回退点时用 `--version 1.0.2` 固定。
 
 常用参数：`--external-db`（已有 MySQL/Redis）、`--bind-public`（无前置反代）、
 `--with-docs`（附带本地文档站）、`--registry <repo>`（指向自建或云厂商仓库）、

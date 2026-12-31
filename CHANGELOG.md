@@ -7,6 +7,24 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-31
+
+### Added
+- A CI workflow (`.github/workflows/ci.yml`) running the backend and SDK suites,
+  the console and documentation typecheck/test/build, installer syntax, every
+  Compose and Kubernetes manifest, and a check that each key the installer
+  rewrites is still present in `deploy/.env.example`. The suites are offline:
+  3046 backend tests, 72 SDK tests and 45 console tests in about 90 seconds.
+- The installer keeps a copy of itself in the install directory, so the upgrade
+  command documented at the end of an install is actually runnable.
+
+### Fixed
+- The release job created a GitHub Release through `gh`, whose tag lookup exits
+  non-zero on a repository with no releases yet; the step failed on the very
+  first publication although the images had already been pushed and verified.
+  It now calls the REST API directly and is idempotent on reruns.
+- Kubernetes manifests carried a stale version label after the 1.0.1 bump.
+
 ## [1.0.1] - 2026-12-30
 
 Deployment correctness release. The server and the console are functionally
