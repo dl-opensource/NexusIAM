@@ -174,29 +174,67 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 用 REST 而不是 gh：首次发布时仓库一个 Release 都没有，gh 的参数解析分支
+      # 会把「查不到」当成硬错误退出，整步失败在无关的位置上。直接调接口的行为可预测，
+      # 也让重跑保持幂等。
       - name: 创建 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          tag="v${VERSION}"
-          if gh release view "${tag}" >/dev/null 2>&1; then
-            echo "Release ${tag} 已存在，跳过创建"
-            exit 0
-          fi
-          # 发布说明取 CHANGELOG 的对应小节；整节都是空白时交给 GitHub 自动生成。
-          notes="$(awk -v head="## [${VERSION}]" 'index($0, head) == 1 { f = 1; next }
-                    f && /^## \[/ { exit } f' CHANGELOG.md)"
-          if [ -z "$(printf '%s' "${notes}" | tr -d '[:space:]')" ]; then
-            notes=""
-          fi
-          args=(create "${tag}" --title "${tag}" --target "${GITHUB_SHA}")
-          case "${VERSION}" in
-            *-*) args+=(--prerelease) ;;
-          esac
-          if [ -n "${notes}" ]; then
-            gh release create "${args[@]}" --notes "${notes}"
-          else
-            gh release create "${args[@]}" --generate-notes
-          fi
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.error, urllib.request
+
+          token = os.environ["GH_TOKEN"]
+          version = os.environ["VERSION"]
+          tag = "v" + version
+          api = "https://api.github.com/repos/" + os.environ["REPOSITORY"]
+
+          def call(path, payload=None):
+              req = urllib.request.Request(
+                  api + path,
+                  data=None if payload is None else json.dumps(payload, ensure_ascii=False).encode(),
+                  headers={
+                      "Authorization": "Bearer " + token,
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "Content-Type": "application/json",
+                  },
+              )
+              if payload is not None:
+                  req.method = "POST"
+              return urllib.request.urlopen(req, timeout=45)
+
+          # 重跑这次运行，或运行之后手工补建过 Release 时，都不应该报错。
+          try:
+              with call("/releases/tags/" + tag) as resp:
+                  print("Release %s 已存在，跳过创建" % tag)
+                  sys.exit(0)
+          except urllib.error.HTTPError as err:
+              if err.code != 404:
+                  raise
+
+          # 发布说明取 CHANGELOG 的对应小节；整节都是空白时用一句兜底文本。
+          source = open("CHANGELOG.md", encoding="utf-8").read()
+          found = re.search(
+              r"^## \[" + re.escape(version) + r"\].*?\n(.*?)(?=^## \[|\Z)",
+              source, re.S | re.M,
+          )
+          body = (found.group(1).strip() if found else "") or ("NexusIAM " + tag)
+
+          payload = {
+              "tag_name": tag,
+              "name": tag,
+              "body": body,
+              "draft": False,
+              # 预发布不进 latest 判定：install.sh 依赖 /releases/latest 排除它们。
+              "prerelease": "-" in version,
+              "target_commitish": os.environ["COMMIT_SHA"],
+          }
+          with call("/releases", payload) as resp:
+              created = json.load(resp)
+          print("已创建 %s -> %s" % (tag, created["html_url"]))
+          PY
