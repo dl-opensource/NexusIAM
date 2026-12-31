@@ -134,12 +134,12 @@ Every task runs offline: the backend and the SDK use an H2 in-memory database, a
 Image publication is done by `.github/workflows/release.yml`, and **you do not need Docker installed locally**. Pushing an annotated tag triggers it, and one run does four things: build multi-architecture images, push them to Docker Hub, confirm they are anonymously pullable, and open a GitHub Release.
 
 ```bash
-# Take the next version after the newest published tag (v1.0.5 is published, so the example is v1.0.6).
+# Take the next version after the newest published tag (v1.0.6 is published, so the example is v1.0.7).
 # Creating the tag and pushing it must name the same version: pushing a tag that already exists makes
 # git return Everything up-to-date, no tag push event is produced, the release workflow does not run,
 # and the new version is silently never published, with no error at all.
-git tag -a v1.0.6 -m "NexusIAM 1.0.6"
-git push origin v1.0.6
+git tag -a v1.0.7 -m "NexusIAM 1.0.7"
+git push origin v1.0.7
 ```
 
 The tag is pushed to `origin`, which is the GitHub open-source repository — the only workflow host and the only source of truth. This repository no longer maintains any private mirror registry, and there is no "push the private chain first, then sync to the public one" step.
