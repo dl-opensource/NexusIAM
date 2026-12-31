@@ -20,6 +20,14 @@ applyMode(currentMode());
 
 const COLLAPSE_KEY = 'nxi-docs-nav-collapsed';
 
+/**
+ * 搜索快捷键徽标按平台显示：macOS 是 ⌘K，其他平台是 Ctrl K。
+ * App.tsx 里 ctrl/meta+K 都能唤起，徽标只标本机最顺手的那一个；
+ * 窄屏下徽标随搜索框文字一起隐藏，靠 title 提示（见 Header）。
+ */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const SEARCH_SHORTCUT = IS_MAC ? '⌘K' : 'Ctrl K';
+
 function readCollapsed(): string[] {
   try {
     const raw = window.localStorage.getItem(COLLAPSE_KEY);
@@ -100,10 +108,16 @@ export function Header({
 
       <span className="topbar-spacer" />
 
-      <button className="search-trigger" type="button" onClick={onOpenSearch}>
+      <button
+        className="search-trigger"
+        type="button"
+        onClick={onOpenSearch}
+        aria-label={`${ui.top.search} (${SEARCH_SHORTCUT})`}
+        title={`${ui.top.search} (${SEARCH_SHORTCUT} / /)`}
+      >
         <SearchIcon size={15} />
         <span>{ui.top.search}</span>
-        <span className="kbd">Ctrl K</span>
+        <span className="kbd">{SEARCH_SHORTCUT}</span>
       </button>
 
       <LangSwitch />
