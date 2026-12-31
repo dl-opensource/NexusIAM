@@ -66,14 +66,17 @@ bash install.sh --base-url https://iam.example.com --with-demo
 | Groups | 2 | A static "core members" group, and a dynamic "engineering and quality" group (members selected by primary organisation code) |
 | Applications | 2 | An OIDC public client (PKCE, ready to integrate against) and one `API` protocol application |
 
-Three boundaries:
+Four boundaries:
 
 1. **Passwords are randomly generated; there is no factory default.** The demo passwords are written to `.demo-password` (permissions `600`).
    Publishing a fixed demo password in the repository would leave a master key behind on every instance whose operator forgot to switch the flag off, so when
    `BOOTSTRAP_DEMO_PASSWORD` is left empty the whole seeding step is skipped; it never falls back to a built-in value.
-2. **No one-time credentials are seeded.** The plaintext of an application secret, a service account key or an API key appears exactly once, in the creation response;
+2. **Public demo instances are the exception and use a convention.** A demo opened to readers has to be sign-in-able from the address alone, so that instance
+   sets `BOOTSTRAP_ADMIN_PASSWORD` and `BOOTSTRAP_DEMO_PASSWORD` to the `Demo@2026` value published on the documentation site. Those literals belong to that one
+   machine and change no installer default; the moment real data enters the instance, a published password is an open door.
+3. **No one-time credentials are seeded.** The plaintext of an application secret, a service account key or an API key appears exactly once, in the creation response;
    putting it into a log is the same as putting it into the data volume, where a log collector may carry it away. When the demo API application needs a credential, rotate and view it in the console.
-3. **Seeding is idempotent, removal is manual.** Every start runs it, but any object that already exists is skipped, so repeated starts create no duplicates and data an administrator has since changed is not overwritten. To clean up, work through the console using the `DEMO_` code prefix and the "演示数据，可安全删除" note.
+4. **Seeding is idempotent, removal is manual.** Every start runs it, but any object that already exists is skipped, so repeated starts create no duplicates and data an administrator has since changed is not overwritten. To clean up, work through the console using the `DEMO_` code prefix and the "demo data, safe to delete" note.
 
 The corresponding configuration keys are `BOOTSTRAP_DEMO_DATA` and `BOOTSTRAP_DEMO_PASSWORD`. `--with-demo` writes those two keys only when it
 generates `.env`: if `.env` already exists the script keeps the original file and prints a warning, and you have to add the keys yourself and restart the backend.

@@ -58,6 +58,34 @@ The console is divided into 12 groups by area of responsibility, holding 60 grou
 - The platform code is released under Apache-2.0. The licences of third-party components and the licence election record are in `NOTICE` at the repository root.
 - Nothing depends on an external SaaS service at runtime; outbound HTTP calls happen only to identity sources, notification channels and sync targets that an administrator has explicitly configured.
 
+## Live demo
+
+[demo.nxi.devloom.cn](https://demo.nxi.devloom.cn) is a pre-seeded instance: the organisation tree, users, groups and applications are already in place, so sign-in, token issuance, audit-chain verification, policy tiering and separation of duties can be exercised immediately.
+
+Demo credentials are a **published convention** and are identical across demo instances:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Platform administrator | `admin` | `Demo@2026` |
+| End users | `demo.alice`, `demo.bob`, `demo.carol`, `demo.dave` | `Demo@2026` |
+| Identity administrator | `demo.erin` | `Demo@2026` |
+| Security auditor | `demo.auditor` | `Demo@2026` |
+
+`demo.erin` and `demo.auditor` are deliberately separate accounts: holding `USER_ADMIN` and `AUDITOR` on one subject is rejected by the separation-of-duties matrix, and that is behaviour you can observe directly.
+
+> [!WARNING]
+> These credentials are published in this repository, so anyone who learns the address can sign in. A demo instance must therefore carry no real identity-provider secrets (DingTalk / WeCom / Feishu corpId and secret), no production SMTP, self-registration disabled, and no real tenant data. Pointing these credentials at real data is equivalent to exposing the system to the internet.
+
+> [!NOTE]
+> Demo data is **not purged automatically**. `nxi_audit_log` is a hash chain and the platform deliberately offers no retention window or delete path — removing rows from the application breaks `verifyChain` from the gap onwards. Reset by destroying the data volumes and reseeding:
+>
+> ```bash
+> cd /opt/nexusiam-demo && docker compose down -v
+> bash install.sh --base-url https://demo.nxi.devloom.cn --dir /opt/nexusiam-demo >   --instance demo --http-port 10080 --server-port 10081 --local --with-demo
+> ```
+>
+> If you need periodic restoration, schedule that with cron rather than adding a delete API.
+
 ## Next steps
 
 | Goal | Entry |

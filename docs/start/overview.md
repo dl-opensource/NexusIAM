@@ -60,7 +60,31 @@ NexusIAM 将上述职责收敛到同一份数据模型：一个用户、一个�
 
 ## 在线演示
 
-[demo.nxi.devloom.cn](https://demo.nxi.devloom.cn) 是一套播种了演示数据的实例：组织架构、用户、用户组与应用均已就位，可直接体验登录、令牌签发、审计链校验与职责分离。演示数据会定期清空，**请勿在其中输入真实凭据**。
+[demo.nxi.devloom.cn](https://demo.nxi.devloom.cn) 是一套预先播种了演示数据的实例：组织架构、用户、用户组与应用均已就位，可直接体验登录、令牌签发、审计链校验、策略分层与职责分离。
+
+演示账密是**公开约定值**，所有演示实例统一使用：
+
+| 角色 | 用户名 | 口令 |
+| --- | --- | --- |
+| 平台管理员 | `admin` | `Demo@2026` |
+| 普通用户 | `demo.alice`、`demo.bob`、`demo.carol`、`demo.dave` | `Demo@2026` |
+| 身份管理员 | `demo.erin` | `Demo@2026` |
+| 安全审计员 | `demo.auditor` | `Demo@2026` |
+
+`demo.erin` 与 `demo.auditor` 刻意分给两个账号：同一主体同时持有 `USER_ADMIN` 与 `AUDITOR` 会被职责分离矩阵拒绝，这正是可以在演示里直接看到的行为。
+
+> [!WARNING]
+> 这组账密随仓库公开，等于任何知道地址的人都能登录。因此演示实例**必须**满足：不配置真实身份源凭据（钉钉/企业微信/飞书的 corpId 与 secret）、不配置生产 SMTP、关闭自助注册、库内不存在任何真实租户数据。把这套账密指向真实数据，等同于把系统对全网开放。
+
+> [!NOTE]
+> 演示数据**不会自动清理**。审计表 `nxi_audit_log` 是哈希链，平台刻意不提供保留期与删除入口——应用自行删行会让链从断点起整体校验失败。重置演示环境的正确方式是销毁数据卷后重新播种：
+>
+> ```bash
+> cd /opt/nexusiam-demo && docker compose down -v
+> bash install.sh --base-url https://demo.nxi.devloom.cn --dir /opt/nexusiam-demo >   --instance demo --http-port 10080 --server-port 10081 --local --with-demo
+> ```
+>
+> 需要周期性还原就把它交给 cron，而不是给应用加删除接口。
 
 ## 下一步
 

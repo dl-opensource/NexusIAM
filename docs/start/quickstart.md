@@ -21,9 +21,33 @@
 
 ## 在线演示
 
-不想先装环境，可直接打开 [demo.nxi.devloom.cn](https://demo.nxi.devloom.cn)。该实例已用 `--with-demo` 播种演示数据，演示账号口令见部署方配置。数据定期清空，请勿输入真实凭据。
+[demo.nxi.devloom.cn](https://demo.nxi.devloom.cn) 是一套预先播种了演示数据的实例：组织架构、用户、用户组与应用均已就位，可直接体验登录、令牌签发、审计链校验、策略分层与职责分离。
 
-## 路径一：安装脚本
+演示账密是**公开约定值**，所有演示实例统一使用：
+
+| 角色 | 用户名 | 口令 |
+| --- | --- | --- |
+| 平台管理员 | `admin` | `Demo@2026` |
+| 普通用户 | `demo.alice`、`demo.bob`、`demo.carol`、`demo.dave` | `Demo@2026` |
+| 身份管理员 | `demo.erin` | `Demo@2026` |
+| 安全审计员 | `demo.auditor` | `Demo@2026` |
+
+`demo.erin` 与 `demo.auditor` 刻意分给两个账号：同一主体同时持有 `USER_ADMIN` 与 `AUDITOR` 会被职责分离矩阵拒绝，这正是可以在演示里直接看到的行为。
+
+> [!WARNING]
+> 这组账密随仓库公开，等于任何知道地址的人都能登录。因此演示实例**必须**满足：不配置真实身份源凭据（钉钉/企业微信/飞书的 corpId 与 secret）、不配置生产 SMTP、关闭自助注册、库内不存在任何真实租户数据。把这套账密指向真实数据，等同于把系统对全网开放。
+
+> [!NOTE]
+> 演示数据**不会自动清理**。审计表 `nxi_audit_log` 是哈希链，平台刻意不提供保留期与删除入口——应用自行删行会让链从断点起整体校验失败。重置演示环境的正确方式是销毁数据卷后重新播种：
+>
+> ```bash
+> cd /opt/nexusiam-demo && docker compose down -v
+> bash install.sh --base-url https://demo.nxi.devloom.cn --dir /opt/nexusiam-demo >   --instance demo --http-port 10080 --server-port 10081 --local --with-demo
+> ```
+>
+> 需要周期性还原就把它交给 cron，而不是给应用加删除接口。
+
+## 下一步
 
 ```bash
 curl -fsSL -o install.sh \
@@ -36,8 +60,9 @@ bash install.sh --base-url http://localhost:9080
 `--base-url` 是用户浏览器里实际看到的地址。本机验证用 `http://localhost:9080` 即可；对外提供服务必须换成真实域名。
 
 评估功能时建议加 `--with-demo`：额外播种一套虚构的组织、用户、用户组与应用，
-审计链校验、策略分层与职责分离当场可试。演示口令随机生成写入 `.demo-password`，
-正式部署不要开启，细节见[脚本部署](../deploy/install-script.md)的演示数据一节。
+审计链校验、策略分层与职责分离当场可试。公开演示实例使用仓库内约定的固定账密（见上文
+「在线演示」）；脚本自身仍是随机生成写入 `.demo-password`，固定值要显式写进该实例的
+`.env`。正式部署不要开启，细节见[脚本部署](../deploy/install-script.md)的演示数据一节。
 
 ## 路径二：源码 compose
 

@@ -43,7 +43,7 @@ export interface NavGroup {
 }
 
 export const SITE = {
-  /** 公开演示实例；数据定期清空，不要在里面输入真实凭据。 */
+  /** 公开演示实例；账密是仓库内公开的约定值，不要在里面输入真实凭据，也不会自动清理。 */
   demo: 'https://demo.nxi.devloom.cn',
   name: 'NexusIAM',
   latinName: 'NexusIAM',
