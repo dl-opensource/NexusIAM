@@ -1,7 +1,7 @@
 {
   "name": "nexusiam-console",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "type": "module",
   "description": "NexusIAM 管理控制台与登录门户",
   "packageManager": "pnpm@10.34.5",

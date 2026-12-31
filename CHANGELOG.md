@@ -7,24 +7,66 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-31
+
+Deployment ergonomics release: the server and console images are functionally
+identical to 1.0.3/1.0.4 apart from one additional startup warning. What changes
+is how the platform is installed, exposed and discovered.
+
 ### Changed
+- **The gateway now binds `0.0.0.0` by default** (`HTTP_BIND`), so a fresh install
+  is reachable without standing up a reverse proxy first. The container only does
+  `listen 80`, therefore this leg is plain HTTP and TLS placement is now explicitly
+  the operator's decision: terminate HTTPS at a load balancer and forward to
+  `HTTP_PORT`, or enable the commented 443 server block in
+  `deploy/nginx/nexusiam.conf` (mapping 443 as well). `--bind-loopback` restores the
+  previous behaviour; `--bind-public` remains as a no-op so published commands keep
+  working. The backend debug port `SERVER_PORT` stays bound to `127.0.0.1` and has no
+  switch. Because `install.sh` and `docker-compose.yml` are fetched per release tag,
+  re-running the installer is enough to pick this up — no image change is required.
+- Since the instance is publicly reachable from first boot, the factory password
+  `Nexusiam@2026` is attemptable from the network until it is rotated; whoever signs
+  in first takes over the `admin` account. The forced first-login change is now a
+  required step rather than optional hardening, and bootstrap logs a warning saying so.
+  Installations created by `install.sh` are unaffected (it generates a random password).
+- Documentation site is now crawlable. The build emits one static HTML file per
+  documentation page under its real path (`/<route>/`, English under `/en/<route>/`),
+  rendered through the same `renderDoc` the runtime uses, so indexed content cannot
+  drift from displayed content. Routing is path-first and still resolves the
+  previously published `#/route` links. Language moved from `localStorage` only into
+  the URL, which is what finally gives the English documentation a fetchable address.
+- `docs/start/quickstart.md` and the demo section of the installer guide now publish
+  the demo credential convention instead of pointing at operator configuration, and
+  drop the claim that demo data is purged periodically — no such mechanism exists, and
+  the audit chain deliberately has no retention window.
 
-- **The gateway now binds `0.0.0.0` by default** (`HTTP_BIND`). A fresh install is
-  reachable from outside without any further configuration, which removes the
-  requirement to stand up a reverse proxy before the platform can be reached. The
-  trade-off is explicit: the container only does `listen 80`, so the browser-to-gateway
-  leg is plain HTTP. Terminate TLS in front of it (cloud load balancer forwarding to
-  `HTTP_PORT`), or enable the commented 443 server block in `deploy/nginx/nexusiam.conf`
-  and map 443 as well. To restore the previous behaviour, set `HTTP_BIND=127.0.0.1`, or
-  pass `--bind-loopback` to `install.sh`; `--bind-public` is now a no-op kept so that
-  published commands continue to work.
-- Because the instance is publicly reachable from the first boot, the published factory
-  password `Nexusiam@2026` is attemptable from the network until it is changed; whoever
-  signs in first takes over the `admin` account. The forced password change on first
-  sign-in is therefore a required step, not optional hardening. The bootstrap now logs a
-  warning stating this. `install.sh` generates a random password and is unaffected, and
-  the backend debug port `SERVER_PORT` remains bound to `127.0.0.1` with no switch.
+### Added
+- Helm chart under `deploy/helm/nexusiam` (26 files: `values.schema.json`, network
+  policy, PDB, HPA, ingress).
+- Same-host multi-instance deployment: `NEXUSIAM_INSTANCE` drives the compose project
+  and container name prefixes, with `--instance` and `--http-port` / `--server-port` /
+  `--docs-port`. Volumes and networks isolate by project name automatically;
+  `BOOTSTRAP_CONSOLE_CLIENT_ID` is an OIDC client id and must not be renamed.
+- `install.sh --local` for air-gapped or proxy-restricted hosts: it takes compose and
+  nginx files from the source checkout instead of downloading them, and no longer
+  depends on `raw.githubusercontent.com` reachability. Release-tag resolution now reads
+  only the published releases endpoint; the previous `/tags` fallback could return an
+  older tag.
+- English documentation for the six entry pages, plus a language switcher and a live
+  demo entry on the documentation site.
+- `robots.txt`, `sitemap.xml` with hreflang alternates, per-page canonical, Open Graph
+  and Twitter metadata, and `TechArticle` / `BreadcrumbList` JSON-LD on every page.
+- Maintainer release runbook in `docs/guide/development.md`: the six-step order, the
+  full version-file table, and three prohibitions.
 
+### Fixed
+- `verify` in the release workflow ran alongside `build` instead of after it, so it
+  queried tags before they were pushed and always failed.
+- Installer self-check aborted after the first failed line under `pipefail`, and a
+  `|| echo 000` fallback produced the string `000000`; both now degrade per assertion.
+- Documentation site table-of-contents anchors did not scroll when the route path and
+  body were unchanged; the anchor now comes from the router and is a dependency of the
+  scroll effect.
 ## [1.0.4] - 2026-12-31
 
 Documentation and documentation-site release. The server and console are

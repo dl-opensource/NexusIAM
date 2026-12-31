@@ -11,7 +11,7 @@ version: 0.1.0
 
 # NexusIAM release this chart was written against. Drives the default image tags
 # and the app.kubernetes.io/version label; override with image.tag.
-appVersion: "1.0.4"
+appVersion: "1.0.5"
 
 # autoscaling/v2 is stable since 1.23; policy/v1 PDB since 1.21.
 kubeVersion: ">=1.23.0-0"
