@@ -35,6 +35,14 @@ IMAGE_REPO="devloom0"
 INSTALL_DIR="/opt/nexusiam"
 # 实例前缀：同机并存第二套时区分容器名与 compose 项目名。
 INSTANCE="${NEXUSIAM_INSTANCE:-nexusiam}"
+# 端口优先用显式参数：独立一行写的 HTTP_PORT=xxx 没有 export，子进程看不到，
+# 脚本会静默按默认值检查，用户以为换了端口其实没有。
+PORT_HTTP="${HTTP_PORT:-}"
+PORT_SERVER="${SERVER_PORT:-}"
+PORT_DOCS="${DOCS_PORT:-}"
+# 直接用脚本所在目录的部署文件，不联网。国内服务器访问 raw.githubusercontent.com
+# 普遍超时，而用户此时往往就在源码克隆里，联网下载纯属多余。
+LOCAL_FILES=0
 WITH_DOCS=0
 BIND_PUBLIC=0
 EXTERNAL_DB=0
@@ -58,8 +66,13 @@ usage() {
                       始终跟随官方最近一次发布，不需要知道版本号。
                       长期运行的生产实例建议显式固定，见升级说明。
   --dir <path>        安装目录（默认 /opt/nexusiam）
-  --instance <name>   实例前缀（默认 nexusiam）。同机并存第二套时用它区分容器名与
-                      数据卷归属，必须同时用 HTTP_PORT / DOCS_PORT 换一组端口
+  --instance <name>   实例前缀（默认 nexusiam）。同机并存第二套时用它区分容器名与数据卷归属
+  --http-port <port>  网关对外端口（模板默认 9080）。同机第二套必须换
+  --server-port <port> 后端直连端口（模板默认 9081）。同机第二套必须换
+  --docs-port <port>  文档站端口（模板默认 9082）。同机第二套必须换
+  --local             使用脚本所在目录的部署文件，不联网下载。
+                      在源码克隆的 deploy/ 里运行时首选；raw 域名不可达时，
+                      这也是不依赖任何镜像源就能装上的办法
   --base-url <url>    对外访问地址，例如 https://iam.example.com
   --registry <repo>   镜像仓库前缀（默认 devloom0，即 Docker Hub）。
                       组件名固定为 nexusiam-server / -console / -docs，此处只给前缀：
@@ -91,6 +104,21 @@ while [ $# -gt 0 ]; do
       [ "$IMAGE_TAG" = "latest" ] || SOURCE_REF="v${IMAGE_TAG}"
       shift 2 ;;
     --dir) INSTALL_DIR="${2:?--dir 需要取值}"; shift 2 ;;
+    --http-port) PORT_HTTP="${2:?--http-port 需要取值}"
+                 case "$PORT_HTTP" in
+                   *[!0-9]*) die "--http-port 必须是数字：$PORT_HTTP" ;;
+                 esac
+                 shift 2 ;;
+    --server-port) PORT_SERVER="${2:?--server-port 需要取值}"
+                   case "$PORT_SERVER" in
+                     *[!0-9]*) die "--server-port 必须是数字：$PORT_SERVER" ;;
+                   esac
+                   shift 2 ;;
+    --docs-port) PORT_DOCS="${2:?--docs-port 需要取值}"
+                 case "$PORT_DOCS" in
+                   *[!0-9]*) die "--docs-port 必须是数字：$PORT_DOCS" ;;
+                 esac
+                 shift 2 ;;
     --instance) INSTANCE="${2:?--instance 需要取值}"
                 case "$INSTANCE" in
                   *[!a-z0-9-]*) die "--instance 只允许小写字母、数字与连字符：$INSTANCE" ;;
@@ -105,6 +133,7 @@ while [ $# -gt 0 ]; do
     --registry) IMAGE_REPO="${2:?--registry 需要取值}"; shift 2 ;;
     --build) BUILD=1; shift ;;
     --no-start) START=0; shift ;;
+    --local) LOCAL_FILES=1; shift ;;
     --check) CHECK_ONLY=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "未知参数：$1（--help 查看可用选项）" ;;
@@ -210,10 +239,13 @@ name_taken() { docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${INST
 # 这三类报错都不会指向真实原因。
 preflight() {
   local http_port docs_port free_kb mem_kb
-  http_port="$(env_value_of HTTP_PORT)"
+  # 取值优先级：命令行参数 > 已存在的 .env > 环境变量 > 出厂默认
+  http_port="${PORT_HTTP:-$(env_value_of HTTP_PORT)}"
   http_port="${http_port:-${HTTP_PORT:-9080}}"
-  docs_port="$(env_value_of DOCS_PORT)"
+  docs_port="${PORT_DOCS:-$(env_value_of DOCS_PORT)}"
   docs_port="${docs_port:-${DOCS_PORT:-9082}}"
+  server_port="${PORT_SERVER:-$(env_value_of SERVER_PORT)}"
+  server_port="${server_port:-${SERVER_PORT:-9081}}"
 
   if [ "$INSTANCE" != "nexusiam" ] && name_taken; then
     die "已存在名为 ${INSTANCE}-gateway 的容器（可能处于停止状态）。换前缀，或先执行 docker rm ${INSTANCE}-gateway。"
@@ -226,7 +258,12 @@ preflight() {
     if port_listening "$http_port"; then
       die "端口 ${http_port} 已被占用，网关起不来。换端口用 HTTP_PORT=9180 bash install.sh ...，或先停掉占用者：ss -ltnp | grep :${http_port}"
     fi
-    if [ "$WITH_DOCS" -eq 1 ] && port_listening "$docs_port"; then
+    # 后端直连端口同样要判：模板默认 9081 与生产实例相同，同机第二套不改必撞。
+  if port_listening "$server_port"; then
+    die "端口 ${server_port} 已被占用，后端直连端口起不来。同机第二套请用 --server-port 换一个，例如 --server-port 10081。"
+  fi
+
+  if [ "$WITH_DOCS" -eq 1 ] && port_listening "$docs_port"; then
       die "端口 ${docs_port} 已被占用，文档站起不来。换端口用 DOCS_PORT=9182 ...，或去掉 --with-docs 改读公共文档站。"
     fi
   fi
@@ -280,14 +317,15 @@ fetch_json() {
 resolve_source_ref() {
   [ -n "${SOURCE_REF}" ] && return 0
   local body tag=""
-  for q in "releases/latest" "tags?per_page=1"; do
+  # 两个来源都只读 tag_name，且都必须「最新在前」：
+  #   /releases/latest      官方语义即最新正式版，自动排除草稿与预发布
+  #   /releases?per_page=1  按创建时间倒序，首条就是最近一次发布
+  # 不再使用 /tags —— 它不保证按版本或提交时间倒序，实测会把最旧的标签排在第一位，
+  # 于是解析出一个陈旧发布：拿旧 compose 配新镜像比退回 main 更危险。
+  for q in "releases/latest" "releases?per_page=1"; do
     body="$(fetch_json "https://api.github.com/repos/${REPO}/${q}" || true)"
     [ -z "$body" ] && continue
-    if [ "$q" = "releases/latest" ]; then
-      tag="$(printf '%s' "$body" | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
-    else
-      tag="$(printf '%s' "$body" | grep -o '"name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
-    fi
+    tag="$(printf '%s' "$body" | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
     [ -n "$tag" ] && break
   done
   if [ -n "$tag" ]; then
@@ -295,7 +333,7 @@ resolve_source_ref() {
     log "跟随最近一次发布 ${SOURCE_REF}，镜像标签 ${IMAGE_TAG}"
   else
     SOURCE_REF="main"
-    warn "解析不到最新发布标签（api.github.com 不可达，或仓库还没有发布过）。部署文件改用 ${SOURCE_REF}，镜像仍拉 ${IMAGE_TAG}。要精确锁定一次发布，加 --version <ver>。"
+    warn "解析不到最新发布标签（api.github.com 不可达，或仓库还没有发布过）。部署文件改用 ${SOURCE_REF}，镜像仍拉 ${IMAGE_TAG}。要精确锁定一次发布，加 --version <ver>；在源码克隆里运行则加 --local，完全不联网。"
   fi
 }
 
@@ -309,7 +347,32 @@ fetch_source() {
   COMPOSE_DIR="${INSTALL_DIR}/src/deploy"
 }
 
+use_local_files() {
+  local src dest
+  src="$(cd "$(dirname "$0")" && pwd)"
+  [ -f "${src}/docker-compose.yml" ] \
+    || die "--local 需要在包含 docker-compose.yml 的目录旁运行（通常是源码克隆的 deploy/）；$src 里没有该文件"
+  SOURCE_REF="local"
+  log "使用本地部署文件（${src}）"
+  mkdir -p "${INSTALL_DIR}/nginx/certs"
+  : > "${INSTALL_DIR}/nginx/certs/.gitkeep"
+  if [ "$src" = "$INSTALL_DIR" ]; then
+    # 安装目录就是源目录：文件已就位，不自我复制
+    [ -f "${INSTALL_DIR}/.env.example" ] || die "本地缺少 .env.example，无法生成 .env"
+    return 0
+  fi
+  for dest in docker-compose.yml .env.example nginx/nexusiam.conf nginx/proxy-common.inc; do
+    [ -f "${src}/${dest}" ] || die "本地缺少 ${dest}"
+    cp "${src}/${dest}" "${INSTALL_DIR}/${dest}"
+  done
+  if [ "$EXTERNAL_DB" -eq 1 ]; then
+    [ -f "${src}/docker-compose-external-db.yml" ] || die "本地缺少 docker-compose-external-db.yml"
+    cp "${src}/docker-compose-external-db.yml" "${INSTALL_DIR}/"
+  fi
+}
+
 download_deployment_files() {
+  if [ "$LOCAL_FILES" -eq 1 ]; then use_local_files; return; fi
   resolve_source_ref
   local base="https://raw.githubusercontent.com/${REPO}/${SOURCE_REF}/deploy"
   log "获取部署文件（${REPO} @ ${SOURCE_REF}）"
@@ -367,8 +430,9 @@ write_env() {
     "${COMPOSE_DIR}/.env.example" > "$env_file"
   # 前置检查按环境变量判定端口占用，落盘也必须用同一取值，否则检查通过而 .env 仍是
   # 模板默认值，compose 起容器时才撞车。只在显式指定时覆盖。
-  [ -n "${HTTP_PORT:-}" ] && sed -i "s#^HTTP_PORT=.*#HTTP_PORT=${HTTP_PORT}#" "$env_file"
-  [ -n "${DOCS_PORT:-}" ] && sed -i "s#^DOCS_PORT=.*#DOCS_PORT=${DOCS_PORT}#" "$env_file"
+  [ -n "$PORT_HTTP" ] && sed -i "s#^HTTP_PORT=.*#HTTP_PORT=${PORT_HTTP}#" "$env_file"
+  [ -n "$PORT_SERVER" ] && sed -i "s#^SERVER_PORT=.*#SERVER_PORT=${PORT_SERVER}#" "$env_file"
+  [ -n "$PORT_DOCS" ] && sed -i "s#^DOCS_PORT=.*#DOCS_PORT=${PORT_DOCS}#" "$env_file"
   chmod 600 "$env_file"
 
   printf '%s' "$admin_password" > "${COMPOSE_DIR}/.bootstrap-admin-password"

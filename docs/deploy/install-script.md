@@ -36,6 +36,10 @@ curl -fsSL https://raw.githubusercontent.com/dl-opensource/NexusIAM/main/deploy/
 | `--version <ver>` | 不填，跟随最新发布 | 同时锁定镜像标签与部署文件的来源标签 |
 | `--dir <path>` | `/opt/nexusiam` | 安装目录 |
 | `--instance <name>` | `nexusiam` | 实例前缀，同机并存第二套时使用，见下节 |
+| `--http-port <port>` | 模板默认 9080 | 网关对外端口，同机第二套必须换 |
+| `--server-port <port>` | 模板默认 9081 | 后端直连端口，同机第二套必须换 |
+| `--docs-port <port>` | 模板默认 9082 | 文档站端口，同机第二套必须换 |
+| `--local` | 关 | 使用脚本所在目录的部署文件，不联网下载 |
 | `--base-url <url>` | 交互询问 | 对外访问地址，决定 issuer、回调与邮件链接 |
 | `--registry <repo>` | `devloom0` | 镜像仓库前缀；自建或云厂商仓库时带主机名 |
 | `--with-docs` | 关 | 额外启动本地文档站容器 |
@@ -80,6 +84,19 @@ bash install.sh --base-url https://iam.example.com --with-demo
 
 正式环境请保持关闭：多出来的账号与组会进入租户配额统计、目录同步比对与审计检索。
 
+> [!IMPORTANT]
+> 脚本默认从 `raw.githubusercontent.com` 下载 compose 与模板，该域名在境内服务器上经常不可达
+> （表现为 60 秒零字节超时）。**在源码克隆里运行时加 `--local`**，直接用 `deploy/` 目录下的文件，
+> 全程不需要外网：
+>
+> ```bash
+> cd /path/to/nexus-iam/deploy
+> bash install.sh --base-url https://demo.example.com --dir /opt/nexusiam-demo >   --instance demo --http-port 10080 --server-port 10081 --local --with-demo
+> ```
+>
+> 端口用显式参数而不是环境变量：独立一行写的 `HTTP_PORT=10080` 没有 `export`，
+> 不会传给 `bash install.sh` 子进程，脚本会静默按默认值检查并落盘。
+
 ## 前置条件
 
 | 项 | 要求 |
@@ -105,7 +122,7 @@ HTTP_PORT=10080 DOCS_PORT=10082   bash install.sh --base-url https://demo.exampl
 | --- | --- |
 | 容器名 | `${NEXUSIAM_INSTANCE}-<服务>`，由 `--instance` 决定 |
 | 数据卷、网络 | 声明时未写显式 `name:`，compose 按项目名自动加前缀 |
-| 端口 | `HTTP_PORT` / `DOCS_PORT` 手工换一组；脚本会先判占用再落盘 |
+| 端口 | `--http-port` / `--server-port` / `--docs-port` 换一组；脚本先判占用再写入 `.env`，两者取值一致 |
 | 主密钥 | 每套独立随机生成，**绝不复用生产值** |
 | 数据库 | 各自一套容器与卷；指向外部库时 `SPRING_DATASOURCE_URL` 必须分库 |
 
@@ -115,6 +132,10 @@ HTTP_PORT=10080 DOCS_PORT=10082   bash install.sh --base-url https://demo.exampl
    OIDC 客户端 ID 字符串，改了登录回调就失效。
 2. nginx 的 upstream 用的是**服务名**（`server:8080`、`console:8080`），在每个项目
    自己的网络内解析，因此加实例前缀不需要改网关配置。
+
+端口也可以走环境变量，但必须与命令同行或先 `export`：独立一行写的 `HTTP_PORT=10080`
+只是 shell 变量，不会传给 `bash install.sh` 子进程，脚本会静默按默认值检查并落盘，
+表现为「明明指定了端口却仍然报冲突」。显式参数没有这个歧义。
 
 演示实例还有一条安全边界：不接真实身份源凭据、不配生产 SMTP、关闭自助注册，
 并在登录页声明数据随时清空。公开一套 IAM 而不做这些，等于对外开放一个凭据采集入口。
