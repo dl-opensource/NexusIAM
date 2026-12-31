@@ -13,7 +13,7 @@
 
     <groupId>com.nexusiam</groupId>
     <artifactId>nexusiam-server</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.4</version>
     <name>nexusiam-server</name>
     <description>NexusIAM - AI-native unified identity platform</description>
 

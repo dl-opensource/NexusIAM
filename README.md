@@ -218,7 +218,7 @@ bash install.sh --base-url http://localhost:9080
 
 No version to pick: the installer resolves the newest published release, pulls
 its images under the `latest` tag and downloads the matching Compose files, so
-the two always come from the same release. Pin with `--version 1.0.3` when you
+the two always come from the same release. Pin with `--version 1.0.4` when you
 need a rollback point.
 
 Evaluating features? Add `--with-demo` to seed a fictional org tree, users, groups

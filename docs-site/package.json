@@ -1,7 +1,7 @@
 {
   "name": "nexusiam-docs-site",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "description": "NexusIAM 文档站：构建期读取仓库根 docs/ 生成静态站点",
   "packageManager": "pnpm@10.34.5",

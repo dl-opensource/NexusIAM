@@ -7,6 +7,34 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-31
+
+Documentation and documentation-site release. The server and console are
+functionally identical to 1.0.3 apart from version metadata.
+
+### Changed
+- Documentation site design system consolidated: every font-size and spacing
+  literal replaced by scale tokens (25 type steps and 33 spacing steps reduced to
+  a single scale each), plus a motion layer with scroll reveal, staggered hero
+  entrance and state transitions that degrade to static under
+  `prefers-reduced-motion`. Hero recomposed to remove the dead band; the install
+  command box now scrolls with an edge fade and confirms copying.
+- `index.html` gained `og:image`, Twitter card metadata and `theme-color`, with a
+  generated 1200x630 preview image.
+- About thirty documentation statements corrected against the implementation,
+  including the Open API catalog paths, the `REQUIRE_MFA` auto-action semantics,
+  the default claim tiers in the OIDC page, the issuer derivation (it comes from
+  configuration, not proxy headers) and the leading-dot cookie domain behaviour.
+- `troubleshooting.md` rewritten around symptom, cause, confirmation and fix,
+  with silent failures listed first.
+
+### Fixed
+- On-page table of contents clicks did not scroll: the anchor was read from the
+  raw `location.hash` while links are percent-encoded, and the scroll effect did
+  not depend on the anchor, so switching headings within one page never re-ran.
+- The `figure` user-agent margin was never reset, causing horizontal overflow
+  below 420px and inset screenshots.
+
 ## [1.0.3] - 2026-12-31
 
 ### Added
