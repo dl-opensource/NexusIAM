@@ -132,6 +132,37 @@ git push github v1.0.4
 | --- | --- | --- |
 | Docker Hub | `devloom0/nexusiam-{server,console,docs}` | 两条仓库 Secrets |
 
+### 发布顺序
+
+一次发布按这个顺序走完，任何一步跳过都会留下不一致状态：
+
+1. 改版本号（见下表全部六处）。
+2. 把 `CHANGELOG.md` 的 `[Unreleased]` 归档成 `[X.Y.Z]` 小节 —— `release` 任务直接拿它当
+   GitHub Release 的正文，没有小节就退化成自动生成。
+3. 提交并推送到 `main`（Codeup）与公开分支（GitHub）。
+4. 打附注标签并推送：`git tag -a vX.Y.Z -m "NexusIAM X.Y.Z" && git push github vX.Y.Z`。
+5. 等流水线六个任务全绿，重点看 `verify`。
+6. 有文档或站点改动时，在部署机拉新 docs 镜像并重建容器（见「文档站同步上线」）。
+
+| 版本号位置 | 键 |
+| --- | --- |
+| `server/pom.xml`、`sdk/pom.xml` | `<version>` |
+| `console/package.json`、`docs-site/package.json` | `"version"` |
+| `deploy/k8s/30-server.yaml`、`40-console-gateway.yaml` | `app.kubernetes.io/version` 与 `image:` |
+| `.github/workflows/release.yml` | `workflow_dispatch` 的 `default`（手动重建时的预填值） |
+| `README.md`、`docs/deploy/*.md` 里的示例标签 | 建议同步，否则示例会指向旧版 |
+
+`pnpm-lock.yaml` 不需要改：lockfile v9 格式不记录工程自身版本，改 `package.json` 不会让
+`--frozen-lockfile` 失配。
+
+### 不要做的三件事
+
+| 行为 | 后果 |
+| --- | --- |
+| 用 `workflow_dispatch` 发新版本 | 它只重建镜像，不创建 Release，也不代表一次发布。安装脚本判定「最近一次发布」依赖 Release，缺了它用户拿到的仍是上一版配置 |
+| 覆盖或重打已发布的数字标签 | 已推出去的 `1.0.4` 不能改指别的提交。镜像标签随之变动会让已经固定版本的用户拉到与标签不符的产物。要发新东西就往前递增 |
+| 在本机 `docker build` + `docker push` | 推送要直连 `auth.docker.io` 与 `registry-1.docker.io`，国内网络普遍不通；加速器只帮拉取不帮推送。整条链路设计成在 CI 跑，本地不需要装 Docker |
+
 ### 首次发布前的准备
 
 仓库 Settings → Secrets and variables → Actions → 新增两条：
@@ -186,6 +217,19 @@ git push github v1.0.4
 | CHANGELOG | `[Unreleased]` 已归档为本次版本小节；`release` 任务直接把它作为发布说明 |
 | Kubernetes 清单 | `deploy/k8s/` 的 `app.kubernetes.io/version` 与镜像标签同步（清单刻意固定数字标签，不用 `latest`） |
 | Secrets | `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` 仍有效；Access Token 到期后 prepare 阶段会直接失败 |
+
+### 文档站同步上线
+
+`docs/` 与 `docs-site/` 的改动要打进 docs 镜像才会对外可见，因此改了文档也必须走一次发布。
+发布完成后在部署机执行：
+
+```bash
+docker compose --profile docs pull docs
+docker compose --profile docs up -d docs
+```
+
+确认线上已是新版本：抓首页引用的 bundle 文件名，与本地 `docs-site/dist` 对比；
+或直接检索某个只在新版出现的标题字符串是否命中。
 
 ## 相关文档
 
