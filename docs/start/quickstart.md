@@ -70,10 +70,12 @@ bash install.sh --base-url http://localhost:9080
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
-首次构建需要拉取 Maven 与 npm 依赖，耗时取决于网络。之后重启不再触发构建。
+官方镜像已发布在 Docker Hub 的 `devloom0/nexusiam-{server,console,docs}`，公开仓库匿名可拉，所以这条路径**不需要构建**。
+只有镜像拉取不通时才改用 `up -d --build`：那会去下载 Maven 与 npm 依赖，耗时取决于网络，且产物是本地编译版本而非官方镜像。
 
 启动顺序由健康检查约束：`server` 等待 MySQL 与 Redis 就绪后才启动，网关等待 `server` 与 `console`。文档站默认不启动，需要本地离线文档时加 `--profile docs`。
 

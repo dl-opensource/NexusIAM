@@ -67,10 +67,11 @@ When you are evaluating features, add `--with-demo`: it additionally seeds a fic
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
-The first build has to fetch Maven and npm dependencies, so how long it takes depends on your network. Later restarts do not trigger a build.
+The official images live on Docker Hub under `devloom0/nexusiam-{server,console,docs}` and are public, so this path **does not build anything** — `pull` needs no login. Reach for `up -d --build` only when the registry is unreachable: that downloads Maven and npm dependencies, takes as long as your network allows, and produces a locally compiled image rather than the published one.
 
 The start order is constrained by health checks: `server` waits for MySQL and Redis to be healthy before starting, and the gateway waits for `server` and `console`. The documentation site does not start by default; add `--profile docs` when you need offline documentation locally.
 

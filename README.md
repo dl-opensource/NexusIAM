@@ -239,7 +239,8 @@ documentation container), `--registry <repo>` (mirror or self-hosted registry),
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
 Images are published to `devloom0/nexusiam-{server,console,docs}` on Docker Hub as

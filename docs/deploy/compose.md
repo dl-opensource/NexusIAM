@@ -41,12 +41,17 @@ docker compose up -d           # 镜像已存在，不会触发构建
 
 改成本地构建时用 `up -d --build`。此时 compose 的 build 上下文指向仓库内的 `server/`、`console/` 与根目录，必须在源码树里执行。
 
+> [!WARNING]
+> `server`、`console`、`docs` 三个服务同时带 `image:` 和 `build:`。这意味着**镜像不在本地时，裸跑 `docker compose up -d` 会静默开始从源码构建**，而不是报错，也不会去 registry 拉取。改了 `SERVER_IMAGE` 的标签却没先 `pull` 的人最容易撞上：它会跑十几分钟，然后产出一个标签相同但由本机源码编译的镜像，此后不带 `pull` 的 `up -d` 会一直复用这个非官方版本。
+部署固定按 `pull` → `up -d` 的顺序执行；确认镜像来源用 `docker inspect --format='{{.RepoDigests}}' nexusiam-server`，输出里有 `@sha256:` 才是从仓库拉下来的。
+
 ## 完整栈
 
 ```bash
 cd deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
 ### 同机多实例

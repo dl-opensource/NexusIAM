@@ -218,7 +218,8 @@ bash install.sh --base-url http://localhost:9080
 git clone https://github.com/dl-opensource/NexusIAM.git
 cd NexusIAM/deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
 镜像发布于 Docker Hub 的 `devloom0/nexusiam-{server,console,docs}`，公开仓库匿名即可

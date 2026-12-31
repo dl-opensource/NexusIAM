@@ -41,12 +41,16 @@ docker compose up -d           # images already exist, so no build is triggered
 
 To switch to building locally, use `up -d --build`. The compose build context then points at `server/`, `console/` and the repository root, so the command has to be run inside the source tree.
 
+> [!WARNING]
+> `server`, `console` and `docs` each carry both an `image:` and a `build:` section. That means **when the image is not present locally, a bare `docker compose up -d` silently starts building from source** — it neither fails nor pulls from the registry. Anyone who changes the `SERVER_IMAGE` tag without pulling first hits this: the build runs for fifteen minutes and produces an image with the official tag but locally compiled contents, which every later `up -d` without a `pull` then keeps reusing. Always deploy in the order `pull` → `up -d`; confirm the source with `docker inspect --format='{{.RepoDigests}}' nexusiam-server` — an `@sha256:` entry means it came from the registry.
+
 ## The full stack
 
 ```bash
 cd deploy
 cp .env.example .env
-docker compose -f docker-compose.yml up -d --build
+docker compose -f docker-compose.yml pull
+docker compose -f docker-compose.yml up -d
 ```
 
 ### Multiple instances on one machine
