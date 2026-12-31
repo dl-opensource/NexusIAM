@@ -1,0 +1,154 @@
+name: ci
+
+# 每次推送到 main 与每个 Pull Request 都跑一遍已经能离线完成的检查。
+#
+# 后端与 SDK 的测试全部基于 H2 内存库与 Mockito，不连 MySQL / Redis，也不访问任何
+# 在线服务；前端检查同理。因此这条流水线可以在任何 runner 上复现，不需要密钥，
+# 也不会因为外部依赖抖动而假红。
+#
+# 与 release.yml 的分工：这里只回答「这次改动是否可用」，镜像发布只在推送标签时发生。
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: 后端（编译与单元测试）
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: server/pom.xml
+
+      # 刻意不加 -s settings.xml：那份文件把仓库指向阿里云镜像，是给国内构建镜像用的，
+      # 境外 runner 直连 Maven Central 更快。
+      - name: 编译并运行测试
+        working-directory: server
+        run: mvn -B -ntp test
+
+  sdk:
+    name: Java SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: sdk/pom.xml
+
+      - name: 编译并运行测试
+        working-directory: sdk
+        run: mvn -B -ntp test
+
+  frontend:
+    name: 前端（${{ matrix.project }}）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [console, docs-site]
+    steps:
+      - uses: actions/checkout@v4
+
+      # 仓库根没有 package.json，pnpm 版本只能从各子项目的 packageManager 字段取。
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ${{ matrix.project }}/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.project }}/pnpm-lock.yaml
+
+      - name: 安装依赖
+        working-directory: ${{ matrix.project }}
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        working-directory: ${{ matrix.project }}
+        run: pnpm run typecheck
+
+      # docs-site 没有测试脚本，pnpm 找不到脚本时返回非零，所以限定只在 console 跑。
+      - name: 单元测试
+        if: matrix.project == 'console'
+        working-directory: ${{ matrix.project }}
+        run: pnpm test
+
+      - name: 生产构建
+        working-directory: ${{ matrix.project }}
+        run: pnpm run build
+
+  manifests:
+    name: 部署清单（脚本语法与 YAML 结构）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装脚本语法检查
+        run: bash -n deploy/install.sh
+
+      - name: Compose 与 Kubernetes 清单可解析
+        run: |
+          python3 - <<'PY'
+          import glob, sys, yaml
+
+          class Loader(yaml.SafeLoader):
+              pass
+
+          # !reset 是 Docker Compose v2.24+ 的自定义标签，标准解析器不认识它。
+          # 这里只验证结构，取值交给 compose 自己做。
+          Loader.add_multi_constructor('!', lambda loader, suffix, node: None)
+
+          patterns = ['deploy/*.yml', 'deploy/k8s/*.yaml', '.github/workflows/*.yml']
+          bad = 0
+          seen = 0
+          for pattern in patterns:
+              for path in sorted(glob.glob(pattern)):
+                  seen += 1
+                  try:
+                      list(yaml.load_all(open(path, encoding='utf-8-sig'), Loader=Loader))
+                      print('ok   ' + path)
+                  except Exception as exc:
+                      bad += 1
+                      print('FAIL ' + path + ' :: ' + str(exc).splitlines()[0])
+          print('%d 个文件，%d 个不可解析' % (seen, bad))
+          sys.exit(1 if bad else 0)
+          PY
+
+      # 安装脚本按标签下载部署文件，模板里缺键会让 sed 静默失配。
+      - name: .env 模板包含脚本要改写的键
+        run: |
+          set -euo pipefail
+          missing=0
+          for key in $(grep -oE 's#\^[A-Z0-9_]+=' deploy/install.sh | sed 's/s#\^//; s/=$//'); do
+            if ! grep -q "^${key}=" deploy/.env.example; then
+              echo "install.sh 改写 ${key}，但 .env.example 里没有这一项"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] && echo "全部键就位"
+          exit "$missing"

@@ -79,9 +79,17 @@ corepack pnpm build
 
 ```bash
 cd server && mvn -q test
+cd ../sdk && mvn -q test
 cd ../console && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build
 cd ../docs-site && corepack pnpm build
 ```
+
+同样的检查由 `.github/workflows/ci.yml` 在每次推送 `main` 与每个 Pull Request 上自动执行。
+该工作流另外校验安装脚本语法、解析全部 Compose 与 Kubernetes 清单，并确认安装脚本用 `sed`
+改写的每个键在 `deploy/.env.example` 里仍然存在——模板改了名而脚本没跟上时 `sed` 会静默失配，
+只在部署出来的实例上才看得出来。
+
+所有任务都离线完成：后端与 SDK 用 H2 内存库，前端不访问后端，因此不需要数据库实例、Redis 或任何凭据。
 
 ## 约定
 

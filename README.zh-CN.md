@@ -11,6 +11,8 @@
 [English](README.md) | 简体中文
 
 [![许可证](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/dl-opensource/NexusIAM/ci.yml?branch=main&label=ci)](https://github.com/dl-opensource/NexusIAM/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dl-opensource/NexusIAM?label=release)](https://github.com/dl-opensource/NexusIAM/releases)
 ![Java](https://img.shields.io/badge/Java-21-orange.svg)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-6DB33F.svg)
 ![React](https://img.shields.io/badge/React-18-149eca.svg)

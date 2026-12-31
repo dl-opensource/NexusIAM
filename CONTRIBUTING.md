@@ -39,6 +39,22 @@ A pull request must:
 6. Not weaken a security boundary. Tenant isolation is enforced per query,
    not by a global interceptor; new queries must filter by tenant explicitly.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull
+request: `mvn test` in `server/` and `sdk/`, then `typecheck`, `test` and
+production `build` in `console/` and `docs-site/`. A final job checks
+`bash -n deploy/install.sh`, parses every Compose and Kubernetes manifest, and
+verifies that each key the installer rewrites still exists in
+`deploy/.env.example` — a renamed template key makes the installer's `sed`
+silently stop matching, which only surfaces as a broken deployment.
+
+Every check is reproducible with the commands above. No job needs credentials or
+network access to a running NexusIAM instance.
+
+Image publishing is a separate workflow that runs on tag pushes; see
+[docs/guide/development.md](docs/guide/development.md).
+
 ## Code style
 
 - Comments and user-facing text are written in simplified Chinese, in a
