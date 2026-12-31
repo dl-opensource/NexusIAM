@@ -21,10 +21,14 @@ export function Doc({
   page,
   rendered,
   onActive,
+  anchor,
 }: {
   page: DocPage;
   rendered: RenderedDoc;
   onActive: (id: string) => void;
+  /** 页内锚点，已由路由解码。标题 id 保留中日韩字符，自行切 location.hash 拿到的是
+   *  percent-encoded 串，永远查不到元素，因此锚点只能从路由这一个真值来源取。 */
+  anchor?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -53,18 +57,28 @@ export function Doc({
     return () => observer.disconnect();
   }, [page.route, rendered.html, onActive]);
 
+  // anchor 必须在依赖里：同页内点不同标题时路由 path 与正文都没变，
+  // 少了它这个 effect 不会重跑，表现就是「点了目录但正文不动」。
   useEffect(() => {
-    const hash = window.location.hash;
-    const anchor = hash.split('#')[2];
     if (!anchor) {
       window.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     const target = document.getElementById(anchor);
-    if (target) {
-      requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+    if (!target) {
+      return;
     }
-  }, [page.route, rendered.html]);
+    // 等一帧再滚：正文是字符串注入的，同一轮里字体与表格高度还没定稿，
+    // 立刻滚动会停在偏移过位的位置。
+    let frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+    const settle = window.setTimeout(() => {
+      frame = requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+    }, 120);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(settle);
+    };
+  }, [page.route, rendered.html, anchor]);
 
   const onClick = (event: React.MouseEvent) => {
     const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-role="copy"]');

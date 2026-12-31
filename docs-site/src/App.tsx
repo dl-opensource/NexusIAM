@@ -77,7 +77,7 @@ export default function App() {
         <Sidebar route={route.path} open={navOpen} onNavigate={() => setNavOpen(false)} />
         <main className="main">
           {page && rendered ? (
-            <Doc page={page} rendered={rendered} onActive={onActive} />
+            <Doc page={page} rendered={rendered} onActive={onActive} anchor={route.anchor} />
           ) : (
             <NotFound path={route.path} />
           )}

@@ -481,7 +481,6 @@ img {
   margin: 44px 0 14px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
-  scroll-margin-top: calc(var(--header-h) + 20px);
 }
 
 .prose h3 {
@@ -489,7 +488,6 @@ img {
   font-weight: 650;
   color: var(--text);
   margin: 30px 0 10px;
-  scroll-margin-top: calc(var(--header-h) + 20px);
 }
 
 .prose h4 {
