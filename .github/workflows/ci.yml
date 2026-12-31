@@ -141,7 +141,7 @@ jobs:
 
       # Helm 图表：helm 由官方 action 安装，strict lint 过结构，两种数据层取值都要能渲染并解析。
       - name: 安装 Helm
-        uses: helm/setup-helm@v4
+        uses: azure/setup-helm@v4
 
       - name: Helm 图表 lint 与渲染
         run: |
