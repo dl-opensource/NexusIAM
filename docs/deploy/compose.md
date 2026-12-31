@@ -49,6 +49,12 @@ cp .env.example .env
 docker compose -f docker-compose.yml up -d --build
 ```
 
+### 同机多实例
+
+`NEXUSIAM_INSTANCE` 决定 compose 项目名与容器名前缀（默认 `nexusiam`）。同机并存第二套
+时改它，并同步改 `HTTP_PORT` / `DOCS_PORT`；数据卷与网络由 compose 按项目名自动隔离。
+安装脚本对应参数是 `--instance`，细节见[脚本部署](install-script.md)的同机第二套一节。
+
 ### 端口与暴露范围
 
 | 服务 | 宿主端口 | 绑定 | 可配项 |

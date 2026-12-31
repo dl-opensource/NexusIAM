@@ -1,0 +1,36 @@
+apiVersion: v2
+name: nexusiam
+description: |
+  NexusIAM identity platform: Spring Boot authorization server, React console,
+  nginx gateway, and optional bundled MySQL/Redis. Packaging of the manifests in
+  deploy/k8s (which stay the source of truth for behaviour).
+type: application
+
+# Chart revision. Independent of the application version below.
+version: 0.1.0
+
+# NexusIAM release this chart was written against. Drives the default image tags
+# and the app.kubernetes.io/version label; override with image.tag.
+appVersion: "1.0.4"
+
+# autoscaling/v2 is stable since 1.23; policy/v1 PDB since 1.21.
+kubeVersion: ">=1.23.0-0"
+
+keywords:
+  - iam
+  - oidc
+  - saml
+  - scim
+  - identity
+  - authentication
+
+home: https://github.com/dl-opensource/NexusIAM
+sources:
+  - https://github.com/dl-opensource/NexusIAM
+
+maintainers:
+  - name: devloom
+    url: https://github.com/dl-opensource/NexusIAM
+
+annotations:
+  category: Security

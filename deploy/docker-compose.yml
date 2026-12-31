@@ -1,6 +1,10 @@
-name: nexusiam
+name: ${NEXUSIAM_INSTANCE:-nexusiam}
 
 # 生产栈：MySQL + Redis + 后端 + 控制台 + 文档站 + Nginx 网关。
+#
+# 同一台宿主机上并存多套（例如生产 + 演示）时改 NEXUSIAM_INSTANCE：项目名、容器名
+# 随之加前缀，数据卷与网络由 compose 按项目名自动隔离。服务名（server / console）
+# 不变，因此 nginx 的 upstream 无需调整；HTTP_PORT 与 DOCS_PORT 必须另取值。
 #
 #   起生产（源码构建） docker compose -f docker-compose.yml up -d --build
 #   起生产（拉取镜像） docker compose pull && docker compose up -d
@@ -30,7 +34,7 @@ x-logging: &default-logging
 services:
   mysql:
     image: ${MYSQL_IMAGE:-mysql:8.4}
-    container_name: nexusiam-mysql
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-mysql
     restart: unless-stopped
     logging: *default-logging
     command:
@@ -56,7 +60,7 @@ services:
 
   redis:
     image: ${REDIS_IMAGE:-redis:7.4}
-    container_name: nexusiam-redis
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-redis
     restart: unless-stopped
     logging: *default-logging
     command: ["redis-server", "--appendonly", "no", "--maxmemory", "${REDIS_MAXMEMORY:-512mb}",
@@ -75,7 +79,7 @@ services:
     build:
       context: ../server
       dockerfile: Dockerfile
-    container_name: nexusiam-server
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-server
     restart: unless-stopped
     logging: *default-logging
     # 容器内存上限。它同时是 JAVA_OPTS 里 MaxRAMPercentage 的基数：不给上限时百分比
@@ -240,7 +244,7 @@ services:
     build:
       context: ${CONSOLE_CONTEXT:-../console}
       dockerfile: Dockerfile
-    container_name: nexusiam-console
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-console
     restart: unless-stopped
     logging: *default-logging
     # 刻意不 depends_on server：它只发静态文件，/api 由网关反代，与后端无启动依赖。
@@ -267,7 +271,7 @@ services:
       # 根级 .dockerignore 保证只有 docs/ 与 docs-site/ 进入上下文
       context: ..
       dockerfile: docs-site/Dockerfile
-    container_name: nexusiam-docs
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-docs
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -290,7 +294,7 @@ services:
 
   gateway:
     image: ${NGINX_IMAGE:-nginx:1.27-alpine}
-    container_name: nexusiam-gateway
+    container_name: ${NEXUSIAM_INSTANCE:-nexusiam}-gateway
     restart: unless-stopped
     logging: *default-logging
     # 仅依赖被 upstream 引用的服务。nexusiam.conf 定义了 nexusiam_server 与 nexusiam_console

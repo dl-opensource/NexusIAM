@@ -1,0 +1,94 @@
+{{- $origin := include "nexusiam.origin" . -}}
+{{- $host := include "nexusiam.baseHost" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexusiam.configName" . }}
+  namespace: {{ include "nexusiam.namespace" . }}
+  labels:
+    {{- include "nexusiam.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+data:
+  SPRING_PROFILES_ACTIVE: {{ .Values.config.springProfilesActive | quote }}
+
+  # ---------------------------------------------------------------- public addresses
+  # Determines the OIDC issuer, the SAML EntityID and every protocol callback.
+  NEXUSIAM_BASE_URL: {{ .Values.config.baseUrl | quote }}
+  # Empty means the application derives it from NEXUSIAM_BASE_URL.
+  NEXUSIAM_ISSUER: {{ .Values.config.issuer | quote }}
+  NEXUSIAM_TENANT_DOMAIN_SUFFIXES: {{ .Values.config.tenantDomainSuffixes | quote }}
+  FRONTEND_LOGIN_URL: {{ .Values.config.frontendLoginUrl | default (printf "%s/login" $origin) | quote }}
+  FRONTEND_CONSOLE_URL: {{ .Values.config.frontendConsoleUrl | default $origin | quote }}
+  CORS_ALLOWED_ORIGINS: {{ .Values.config.corsAllowedOrigins | default $origin | quote }}
+  WEBAUTHN_RP_ID: {{ .Values.config.webauthnRpId | default $host | quote }}
+  SESSION_COOKIE_SECURE: {{ .Values.config.sessionCookieSecure | quote }}
+  SESSION_COOKIE_NAME: {{ .Values.config.sessionCookieName | quote }}
+  # Bare hostname, no leading dot. Empty keeps the cookie host-only.
+  SESSION_COOKIE_DOMAIN: {{ .Values.config.sessionCookieDomain | quote }}
+  OPENAPI_ENABLED: {{ .Values.config.openapiEnabled | quote }}
+
+  # ---------------------------------------------------------------- crypto and storage
+  NEXUSIAM_DATA_DIR: {{ .Values.config.dataDir | quote }}
+  NEXUSIAM_CRYPTO_ALG: {{ .Values.config.cryptoAlg | quote }}
+  AUDIT_HASH_ALG: {{ .Values.config.auditHashAlg | quote }}
+  PASSWORD_ALGORITHM: {{ .Values.config.passwordAlgorithm | quote }}
+  STORAGE_TYPE: {{ .Values.config.storageType | quote }}
+  S3_ENDPOINT: {{ .Values.config.s3Endpoint | quote }}
+  S3_REGION: {{ .Values.config.s3Region | quote }}
+  S3_BUCKET: {{ .Values.config.s3Bucket | quote }}
+  S3_PATH_STYLE_ACCESS: {{ .Values.config.s3PathStyleAccess | quote }}
+
+  # ---------------------------------------------------------------- database and cache
+  SPRING_DATASOURCE_URL: {{ include "nexusiam.datasourceUrl" . | quote }}
+  SPRING_DATA_REDIS_HOST: {{ include "nexusiam.redisHost" . | quote }}
+  SPRING_DATA_REDIS_PORT: {{ include "nexusiam.redisPort" . | quote }}
+  SPRING_DATA_REDIS_DATABASE: {{ include "nexusiam.redisDatabase" . | quote }}
+
+  # ---------------------------------------------------------------- mail
+  MAIL_HOST: {{ .Values.config.mailHost | quote }}
+  MAIL_PORT: {{ .Values.config.mailPort | quote }}
+  MAIL_SSL: {{ .Values.config.mailSsl | quote }}
+
+  # ---------------------------------------------------------------- upstream federation
+  FEDERATION_ALLOW_PRIVATE_ENDPOINTS: {{ .Values.config.federationAllowPrivateEndpoints | quote }}
+  FEDERATION_ALLOWED_REDIRECT_HOSTS: {{ .Values.config.federationAllowedRedirectHosts | quote }}
+  FEDERATION_CONNECT_TIMEOUT_MS: {{ .Values.config.federationConnectTimeoutMs | quote }}
+  FEDERATION_READ_TIMEOUT_MS: {{ .Values.config.federationReadTimeoutMs | quote }}
+  FEDERATION_STATE_TTL: {{ .Values.config.federationStateTtl | quote }}
+  FEDERATION_LINK_TOKEN_TTL: {{ .Values.config.federationLinkTokenTtl | quote }}
+
+  # ---------------------------------------------------------------- SCIM server
+  SCIM_ENFORCE_PERMISSIONS: {{ .Values.config.scimEnforcePermissions | quote }}
+  SCIM_MAX_RESULTS: {{ .Values.config.scimMaxResults | quote }}
+
+  # ---------------------------------------------------------------- SCIM outbound provisioning
+  PROVISIONING_MAX_ATTEMPTS: {{ .Values.config.provisioningMaxAttempts | quote }}
+  PROVISIONING_BACKOFF_SECONDS: {{ .Values.config.provisioningBackoffSeconds | quote }}
+  PROVISIONING_BATCH_SIZE: {{ .Values.config.provisioningBatchSize | quote }}
+  PROVISIONING_CLAIM_LEASE_SECONDS: {{ .Values.config.provisioningClaimLeaseSeconds | quote }}
+  PROVISIONING_MAX_USERS_PER_SYNC: {{ .Values.config.provisioningMaxUsersPerSync | quote }}
+  PROVISIONING_CONNECT_TIMEOUT_MS: {{ .Values.config.provisioningConnectTimeoutMs | quote }}
+  PROVISIONING_RETRY_SCAN_MS: {{ .Values.config.provisioningRetryScanMs | quote }}
+  PROVISIONING_RETRY_INITIAL_DELAY_MS: {{ .Values.config.provisioningRetryInitialDelayMs | quote }}
+
+  # ---------------------------------------------------------------- reverse push retries
+  SYNC_PUSH_RETRY_MAX_ATTEMPTS: {{ .Values.config.syncPushRetryMaxAttempts | quote }}
+  SYNC_PUSH_RETRY_BACKOFF_SECONDS: {{ .Values.config.syncPushRetryBackoffSeconds | quote }}
+  SYNC_PUSH_RETRY_BATCH_SIZE: {{ .Values.config.syncPushRetryBatchSize | quote }}
+  SYNC_PUSH_RETRY_CLAIM_LEASE_SECONDS: {{ .Values.config.syncPushRetryClaimLeaseSeconds | quote }}
+  SYNC_PUSH_RETRY_SCAN_MS: {{ .Values.config.syncPushRetryScanMs | quote }}
+  SYNC_PUSH_RETRY_INITIAL_DELAY_MS: {{ .Values.config.syncPushRetryInitialDelayMs | quote }}
+
+  # ---------------------------------------------------------------- first-start bootstrap
+  BOOTSTRAP_ENABLED: {{ .Values.config.bootstrapEnabled | quote }}
+  BOOTSTRAP_TENANT_CODE: {{ .Values.config.bootstrapTenantCode | quote }}
+  BOOTSTRAP_TENANT_NAME: {{ .Values.config.bootstrapTenantName | quote }}
+  BOOTSTRAP_ADMIN_USERNAME: {{ .Values.config.bootstrapAdminUsername | quote }}
+  BOOTSTRAP_ADMIN_EMAIL: {{ .Values.config.bootstrapAdminEmail | quote }}
+  BOOTSTRAP_CONSOLE_CLIENT_ID: {{ .Values.config.bootstrapConsoleClientId | quote }}
+
+  # ---------------------------------------------------------------- runtime
+  TZ: {{ .Values.timezone | quote }}
+  JAVA_OPTS: {{ .Values.config.javaOpts | quote }}
+{{- range $key, $value := .Values.config.extra }}
+  {{ $key }}: {{ $value | quote }}
+{{- end }}

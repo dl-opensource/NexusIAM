@@ -33,6 +33,8 @@ SOURCE_REF="${NEXUSIAM_VERSION:+v${NEXUSIAM_VERSION}}"
 # 因此这里只需要给前缀。
 IMAGE_REPO="devloom0"
 INSTALL_DIR="/opt/nexusiam"
+# 实例前缀：同机并存第二套时区分容器名与 compose 项目名。
+INSTANCE="${NEXUSIAM_INSTANCE:-nexusiam}"
 WITH_DOCS=0
 BIND_PUBLIC=0
 EXTERNAL_DB=0
@@ -56,6 +58,8 @@ usage() {
                       始终跟随官方最近一次发布，不需要知道版本号。
                       长期运行的生产实例建议显式固定，见升级说明。
   --dir <path>        安装目录（默认 /opt/nexusiam）
+  --instance <name>   实例前缀（默认 nexusiam）。同机并存第二套时用它区分容器名与
+                      数据卷归属，必须同时用 HTTP_PORT / DOCS_PORT 换一组端口
   --base-url <url>    对外访问地址，例如 https://iam.example.com
   --registry <repo>   镜像仓库前缀（默认 devloom0，即 Docker Hub）。
                       组件名固定为 nexusiam-server / -console / -docs，此处只给前缀：
@@ -87,6 +91,11 @@ while [ $# -gt 0 ]; do
       [ "$IMAGE_TAG" = "latest" ] || SOURCE_REF="v${IMAGE_TAG}"
       shift 2 ;;
     --dir) INSTALL_DIR="${2:?--dir 需要取值}"; shift 2 ;;
+    --instance) INSTANCE="${2:?--instance 需要取值}"
+                case "$INSTANCE" in
+                  *[!a-z0-9-]*) die "--instance 只允许小写字母、数字与连字符：$INSTANCE" ;;
+                esac
+                shift 2 ;;
     --base-url) BASE_URL="${2:?--base-url 需要取值}"; shift 2 ;;
     --with-docs) WITH_DOCS=1; shift ;;
     --with-demo) WITH_DEMO=1; shift ;;
@@ -190,7 +199,11 @@ port_listening() {
   return 1
 }
 
-stack_running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexusiam-gateway$'; }
+stack_running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
+
+# 容器名在宿主机上全局唯一，与项目名无关。第二套沿用默认前缀时即使端口已经换开，
+# docker 仍会在 create 阶段报 name already in use，因此提前判掉。
+name_taken() { docker ps -a --format '{{.Names}}' 2>/dev/null | grep -q "^${INSTANCE}-gateway$"; }
 
 # 安装前把「失败得最难看懂」的几件事先问掉：端口冲突表现为 nginx bind 失败，
 # 磁盘写满表现为 MySQL 中途退出，内存不足表现为容器反复被 OOM kill——
@@ -201,6 +214,10 @@ preflight() {
   http_port="${http_port:-${HTTP_PORT:-9080}}"
   docs_port="$(env_value_of DOCS_PORT)"
   docs_port="${docs_port:-${DOCS_PORT:-9082}}"
+
+  if [ "$INSTANCE" != "nexusiam" ] && name_taken; then
+    die "已存在名为 ${INSTANCE}-gateway 的容器（可能处于停止状态）。换前缀，或先执行 docker rm ${INSTANCE}-gateway。"
+  fi
 
   if stack_running; then
     # 网关已在监听说明这是升级：compose 会原地重建容器，端口占用不是错误。
@@ -330,6 +347,7 @@ write_env() {
 
   umask 077
   sed \
+    -e "s#^NEXUSIAM_INSTANCE=.*#NEXUSIAM_INSTANCE=${INSTANCE}#" \
     -e "s#^SERVER_IMAGE=.*#SERVER_IMAGE=${IMAGE_REPO}/nexusiam-server:${IMAGE_TAG}#" \
     -e "s#^CONSOLE_IMAGE=.*#CONSOLE_IMAGE=${IMAGE_REPO}/nexusiam-console:${IMAGE_TAG}#" \
     -e "s#^DOCS_IMAGE=.*#DOCS_IMAGE=${IMAGE_REPO}/nexusiam-docs:${IMAGE_TAG}#" \
@@ -347,6 +365,10 @@ write_env() {
     -e "s#^SPRING_PROFILES_ACTIVE=.*#SPRING_PROFILES_ACTIVE=prod#" \
     -e "s#^SESSION_COOKIE_SECURE=.*#SESSION_COOKIE_SECURE=$( case "$BASE_URL" in https://*) echo true ;; *) echo false ;; esac )#" \
     "${COMPOSE_DIR}/.env.example" > "$env_file"
+  # 前置检查按环境变量判定端口占用，落盘也必须用同一取值，否则检查通过而 .env 仍是
+  # 模板默认值，compose 起容器时才撞车。只在显式指定时覆盖。
+  [ -n "${HTTP_PORT:-}" ] && sed -i "s#^HTTP_PORT=.*#HTTP_PORT=${HTTP_PORT}#" "$env_file"
+  [ -n "${DOCS_PORT:-}" ] && sed -i "s#^DOCS_PORT=.*#DOCS_PORT=${DOCS_PORT}#" "$env_file"
   chmod 600 "$env_file"
 
   printf '%s' "$admin_password" > "${COMPOSE_DIR}/.bootstrap-admin-password"
@@ -497,7 +519,7 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
 fi
 
 resolve_base_url
-log "安装目录 ${INSTALL_DIR}"
+log "安装目录 ${INSTALL_DIR}（实例 ${INSTANCE}）"
 mkdir -p "$INSTALL_DIR"
 keep_installer
 COMPOSE_DIR="${INSTALL_DIR}"
