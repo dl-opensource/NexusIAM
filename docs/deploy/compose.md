@@ -54,7 +54,6 @@ docker compose up -d           # 镜像已存在，不会触发构建
 > 需要留意的是第三行：构建不会报错，它会跑十几分钟，然后产出一个**标签与官方相同、内容由本机编译**的镜像，此后不带 `pull` 的 `up -d` 会一直复用它。历史上就发生过一次：v1.0.0 的默认命名空间 `nexusiam/` 从未发布过镜像，拉取必然失败，于是所有人都在本地构建；换成 `devloom0/` 之后同一条命令变成直接拉取。
 >
 > 部署固定按 `pull` → `up -d` 的顺序执行。确认镜像来源：`docker inspect --format='{{.RepoDigests}}' nexusiam-server`，输出里有 `@sha256:` 才是从 registry 拉下来的，空值说明是本机构建。
-部署固定按 `pull` → `up -d` 的顺序执行；确认镜像来源用 `docker inspect --format='{{.RepoDigests}}' nexusiam-server`，输出里有 `@sha256:` 才是从仓库拉下来的。
 
 ## 完整栈
 
