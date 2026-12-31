@@ -23,9 +23,9 @@ devloom0/nexusiam-docs:latest      # 仅启用 docs profile 时
 每次发布除 `latest` 外还会打上与 git 标签同名的数字标签，需要固定版本时直接替换标签即可：
 
 ```properties
-SERVER_IMAGE=devloom0/nexusiam-server:1.0.5
-CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.5
-DOCS_IMAGE=devloom0/nexusiam-docs:1.0.5
+SERVER_IMAGE=devloom0/nexusiam-server:1.0.6
+CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.6
+DOCS_IMAGE=devloom0/nexusiam-docs:1.0.6
 ```
 
 `latest` 的取值只在 `docker compose pull` 时重新解析。本地已有该标签时单跑 `up -d` 不会联网比对，升级看起来"没生效"正是这个原因。长期运行的实例建议固定数字标签，理由见[脚本部署](../deploy/install-script.md)的升级一节。

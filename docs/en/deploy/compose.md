@@ -23,9 +23,9 @@ devloom0/nexusiam-docs:latest      # only when the docs profile is enabled
 Every release also carries a numeric tag with the same name as the git tag, so to pin a version replace the tag directly:
 
 ```properties
-SERVER_IMAGE=devloom0/nexusiam-server:1.0.5
-CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.5
-DOCS_IMAGE=devloom0/nexusiam-docs:1.0.5
+SERVER_IMAGE=devloom0/nexusiam-server:1.0.6
+CONSOLE_IMAGE=devloom0/nexusiam-console:1.0.6
+DOCS_IMAGE=devloom0/nexusiam-docs:1.0.6
 ```
 
 The value of `latest` is only re-resolved when `docker compose pull` runs. If that tag already exists locally, running `up -d` alone does not compare with the remote — which is exactly why an upgrade can look like it "did nothing". For a long-running instance a pinned numeric tag is advisable; the reasoning is in the upgrade section of [Installer script deployment](install-script.md).

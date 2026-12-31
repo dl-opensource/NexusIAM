@@ -153,7 +153,7 @@ cd ../docs-site && corepack pnpm build
 确认匿名可拉、开一条 GitHub Release。
 
 ```bash
-# 版本号取当前已发布标签的下一版（v1.0.5 已发布，故示例为 v1.0.6）。
+# 版本号取当前已发布标签的下一版（v1.0.6 已发布，故示例为 v1.0.7）。
 # 建标签与推送必须写同一个版本：推成已存在的旧标签时，git 返回 Everything up-to-date，
 # 不产生标签 push 事件，release 工作流不会运行，新版本静默漏发且没有任何报错。
 git tag -a v1.0.6 -m "NexusIAM 1.0.6"

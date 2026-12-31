@@ -13,7 +13,7 @@
 
     <groupId>cn.devloom</groupId>
     <artifactId>nexusiam-openapi-sdk</artifactId>
-    <version>1.0.5</version>
+    <version>1.0.6</version>
     <name>nexusiam-openapi-sdk</name>
     <description>NexusIAM 开放 API 的 Java SDK，同时提供 Spring Boot 自动装配</description>
 

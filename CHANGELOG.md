@@ -7,17 +7,35 @@ without its leading `v`, and every stable release also moves `latest`.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-31
+
+Documentation release. The server and console are functionally identical to 1.0.5
+apart from version metadata; only `nexusiam-docs` needs to be pulled again.
+
 ### Added
-- English translations for all 42 documentation pages (previously 6). The
-  documentation site now renders the full set in both languages, and the build
-  emits 85 static pages instead of 49.
+- English translations for all 42 documentation pages (previously 6). The site now
+  renders the complete set in both languages, and the build emits 85 static pages
+  instead of 49, so every English page has its own crawlable URL with canonical,
+  hreflang and JSON-LD.
 
 ### Changed
-- Existing English pages were re-pointed at the mirror tree: links that had to
-  fall back to the Chinese tree because no translation existed now resolve inside
-  `docs/en/`. Per the convention in `docs/guide/development.md`, a link stays in
-  the mirror only when the target has been translated.
+- English pages that had to fall back to the Chinese tree for links now resolve
+  inside `docs/en/` (35 links). Per the convention in `docs/guide/development.md`,
+  a link stays in the mirror only once the target has been translated; the sidebar
+  language badge disappears for the same reason.
+- Deployment instructions no longer tell people to build from source. Three places
+  (`deploy` compose guide, both quickstarts, both READMEs) ran
+  `docker compose up -d --build` even though the images are published and anonymously
+  pullable, which forces a Maven and npm download on the one network where that most
+  often fails. They now run `pull` followed by `up -d`.
 
+### Fixed
+- Documented a trap that the compose file itself creates: `server`, `console` and
+  `docs` each carry both `image:` and `build:`, so when the image is absent locally a
+  bare `docker compose up -d` neither fails nor pulls — it silently builds from source
+  and produces an image carrying the official tag with locally compiled contents,
+  which every later `up -d` without a `pull` keeps reusing. The guide now states the
+  check (`RepoDigests` containing `@sha256:`).
 ## [1.0.5] - 2026-12-31
 
 Deployment ergonomics release: the server and console images are functionally
