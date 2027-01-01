@@ -9,12 +9,13 @@ Security issues must not be reported publicly. See [SECURITY.md](SECURITY.md).
 
 ## Development setup
 
-Requirements: JDK 21, Maven 3.9, Node.js 22.18 or later, pnpm 10 activated
-through corepack.
+Requirements: JDK 21, Node.js 22.18 or later, pnpm 10 activated through
+corepack. Maven does not need installing: `server/` and `sdk/` each carry a
+Maven Wrapper (`./mvnw`, pinned to Maven 3.9.9).
 
 ```bash
-cd server && mvn test
-cd sdk && mvn test
+cd server && ./mvnw test
+cd sdk && ./mvnw test
 cd console && corepack enable && corepack pnpm install && corepack pnpm test
 ```
 
@@ -26,7 +27,7 @@ in-memory cache templates for that reason.
 
 A pull request must:
 
-1. Pass `mvn test` in `server/` and `sdk/`, and `corepack pnpm test` plus
+1. Pass `./mvnw test` in `server/` and `sdk/`, and `corepack pnpm test` plus
    `corepack pnpm exec tsc --noEmit` in `console/`.
 2. Include tests for new behaviour and for any bug it fixes.
 3. Leave existing assertions intact. If an assertion must change, explain why
@@ -42,7 +43,7 @@ A pull request must:
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull
-request: `mvn test` in `server/` and `sdk/`, then `typecheck`, `test` and
+request: `./mvnw test` in `server/` and `sdk/`, then `typecheck`, `test` and
 production `build` in `console/` and `docs-site/`. A final job checks
 `bash -n deploy/install.sh`, parses every Compose and Kubernetes manifest, and
 verifies that each key the installer rewrites still exists in

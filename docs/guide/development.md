@@ -16,7 +16,7 @@
 | 工具 | 版本 |
 | --- | --- |
 | JDK | 21 |
-| Maven | 3.9+ |
+| Maven | 无需预装：`server/` 与 `sdk/` 各带 Maven Wrapper（`./mvnw`，锁定 3.9.9） |
 | Node.js | 22.18 以上 |
 | pnpm | 通过 `corepack` 激活，仓库的 `packageManager` 字段锁定版本 |
 | Docker | 用于起数据层 |
@@ -31,13 +31,13 @@ docker compose -f ../deploy/docker-compose-infra.yml up -d
 # 必须显式给数据库账号：application.yml 的 MYSQL_USER / MYSQL_PASSWORD 没有默认值，
 # 缺失即报 Could not resolve placeholder 'MYSQL_PASSWORD'。infra 栈只创建 root 账号，
 # 口令取 MYSQL_ROOT_PASSWORD（默认 nexusiam），不建独立应用账号。
-MYSQL_USER=root MYSQL_PASSWORD=nexusiam mvn spring-boot:run
+MYSQL_USER=root MYSQL_PASSWORD=nexusiam ./mvnw spring-boot:run
 ```
 
 ```bash
-mvn test                                    # 全量单元测试
-mvn -Dtest=ClassName test                   # 单个类
-mvn -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
+./mvnw test                                    # 全量单元测试
+./mvnw -Dtest=ClassName test                   # 单个类
+./mvnw -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
 ```
 
 工具链版本与测试选择上的坑（corepack 与 pnpm、Surefire 的分隔符）见[故障排查](../deploy/troubleshooting.md)的「开发环境」一节。
@@ -45,7 +45,7 @@ mvn -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
 ## SDK
 
 ```bash
-cd sdk && mvn install
+cd sdk && ./mvnw install
 ```
 
 契约防漂移测试会校验出厂接口清单、字段名与模型结构。
@@ -123,8 +123,8 @@ corepack pnpm build
 ## 提交前检查
 
 ```bash
-cd server && mvn -q test
-cd ../sdk && mvn -q test
+cd server && ./mvnw -q test
+cd ../sdk && ./mvnw -q test
 cd ../console && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build
 cd ../docs-site && corepack pnpm build
 ```
