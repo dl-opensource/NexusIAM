@@ -16,7 +16,7 @@
 | 工具 | 版本 |
 | --- | --- |
 | JDK | 21 |
-| Maven | 3.9+ |
+| Maven | 无需预装：`server/` 与 `sdk/` 各带 Maven Wrapper（`./mvnw`，锁定 3.9.9） |
 | Node.js | 22.18 以上 |
 | pnpm | 通过 `corepack` 激活，仓库的 `packageManager` 字段锁定版本 |
 | Docker | 用于起数据层 |
@@ -31,13 +31,13 @@ docker compose -f ../deploy/docker-compose-infra.yml up -d
 # 必须显式给数据库账号：application.yml 的 MYSQL_USER / MYSQL_PASSWORD 没有默认值，
 # 缺失即报 Could not resolve placeholder 'MYSQL_PASSWORD'。infra 栈只创建 root 账号，
 # 口令取 MYSQL_ROOT_PASSWORD（默认 nexusiam），不建独立应用账号。
-MYSQL_USER=root MYSQL_PASSWORD=nexusiam mvn spring-boot:run
+MYSQL_USER=root MYSQL_PASSWORD=nexusiam ./mvnw spring-boot:run
 ```
 
 ```bash
-mvn test                                    # 全量单元测试
-mvn -Dtest=ClassName test                   # 单个类
-mvn -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
+./mvnw test                                    # 全量单元测试
+./mvnw -Dtest=ClassName test                   # 单个类
+./mvnw -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
 ```
 
 工具链版本与测试选择上的坑（corepack 与 pnpm、Surefire 的分隔符）见[故障排查](../deploy/troubleshooting.md)的「开发环境」一节。
@@ -45,7 +45,7 @@ mvn -Dtest=ClassA,ClassB test               # 多个类用逗号，不是加号
 ## SDK
 
 ```bash
-cd sdk && mvn install
+cd sdk && ./mvnw install
 ```
 
 契约防漂移测试会校验出厂接口清单、字段名与模型结构。
@@ -123,8 +123,8 @@ corepack pnpm build
 ## 提交前检查
 
 ```bash
-cd server && mvn -q test
-cd ../sdk && mvn -q test
+cd server && ./mvnw -q test
+cd ../sdk && ./mvnw -q test
 cd ../console && corepack pnpm typecheck && corepack pnpm test && corepack pnpm build
 cd ../docs-site && corepack pnpm build
 ```
@@ -153,15 +153,15 @@ cd ../docs-site && corepack pnpm build
 确认匿名可拉、开一条 GitHub Release。
 
 ```bash
-# 版本号取当前已发布标签的下一版（v1.0.3 已发布，故示例为 v1.0.4）。
+# 版本号取当前已发布标签的下一版（v1.0.6 已发布，故示例为 v1.0.7）。
 # 建标签与推送必须写同一个版本：推成已存在的旧标签时，git 返回 Everything up-to-date，
 # 不产生标签 push 事件，release 工作流不会运行，新版本静默漏发且没有任何报错。
-git tag -a v1.0.4 -m "NexusIAM 1.0.4"
-git push github v1.0.4
+git tag -a v1.0.6 -m "NexusIAM 1.0.6"
+git push origin v1.0.6
 ```
 
-标签须推送到托管该工作流的仓库（本仓库的 remote 名为 `github`）。只推 `origin`（Codeup
-私有仓）不产生任何 workflow 事件，也不会开出 Release，等于没有发布。
+标签推送到 `origin`，即 GitHub 开源仓——它是唯一的工作流宿主与唯一的事实来源。
+本仓库不再维护任何私有镜像仓，也不存在「先推私有链再同步公开链」这一步。
 
 `release` 任务只在标签事件下运行。手动运行 workflow 是镜像重建通道（镜像被误删、
 推送中断），它不会创建 Release，也不代表一次新版本发布。
@@ -179,8 +179,11 @@ git push github v1.0.4
 1. 改版本号（见下表全部六处）。
 2. 把 `CHANGELOG.md` 的 `[Unreleased]` 归档成 `[X.Y.Z]` 小节 —— `release` 任务直接拿它当
    GitHub Release 的正文，没有小节就退化成自动生成。
-3. 提交并推送到 `main`（Codeup）与公开分支（GitHub）。
-4. 打附注标签并推送：`git tag -a vX.Y.Z -m "NexusIAM X.Y.Z" && git push github vX.Y.Z`。
+3. 开 PR 合入 `main`。**外部贡献者的 PR 要先到 Actions 批准工作流运行并等它变绿再合并**：
+   GitHub 对首次贡献者的 fork PR 默认不自动跑 CI，运行会停在待批准状态、job 数为 0，
+   此时直接合并等于没有任何机器把关。管理员权限可以绕过分支保护，但那是应急口子，
+   不是日常合并路径。
+4. 打附注标签并推送：`git tag -a vX.Y.Z -m "NexusIAM X.Y.Z" && git push origin vX.Y.Z`。
 5. 等流水线六个任务全绿，重点看 `verify`。
 6. 有文档或站点改动时，在部署机拉新 docs 镜像并重建容器（见「文档站同步上线」）。
 
@@ -195,13 +198,14 @@ git push github v1.0.4
 `pnpm-lock.yaml` 不需要改：lockfile v9 格式不记录工程自身版本，改 `package.json` 不会让
 `--frozen-lockfile` 失配。
 
-### 不要做的三件事
+### 不要做的四件事
 
 | 行为 | 后果 |
 | --- | --- |
 | 用 `workflow_dispatch` 发新版本 | 它只重建镜像，不创建 Release，也不代表一次发布。安装脚本判定「最近一次发布」依赖 Release，缺了它用户拿到的仍是上一版配置 |
 | 覆盖或重打已发布的数字标签 | 已推出去的 `1.0.4` 不能改指别的提交。镜像标签随之变动会让已经固定版本的用户拉到与标签不符的产物。要发新东西就往前递增 |
 | 在本机 `docker build` + `docker push` | 推送要直连 `auth.docker.io` 与 `registry-1.docker.io`，国内网络普遍不通；加速器只帮拉取不帮推送。整条链路设计成在 CI 跑，本地不需要装 Docker |
+| 用管理员权限绕过检查合并外部 PR | 首次贡献者的 CI 停在待批准状态时，合并会把那个运行直接丢弃并标记为失败，事后看不出它没跑过。先批准、等绿、再合并。`enforce_admins` 一旦关闭，这条只能靠自觉，而自觉会在赶时间的时候失效 |
 
 ### 首次发布前的准备
 
